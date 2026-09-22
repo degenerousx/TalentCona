@@ -1,0 +1,16 @@
+@import "tailwindcss";
+
+/* Design tokens from Figma — use these (e.g. bg-primary, text-danger) instead of hex values. */
+@theme inline {
+  --color-primary: #302a91;
+  --color-danger: #ff4842;
+  --color-success: #00a63e;
+  --color-avatar: #6721af;
+  --color-page: #f1f5f9;
+  --font-sans: var(--font-outfit);
+}
+
+body {
+  background: var(--color-page);
+  color: #0f172a;
+}
