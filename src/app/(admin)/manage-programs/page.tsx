@@ -1,5 +1,16 @@
-import PagePlaceholder from "@/components/layout/PagePlaceholder";
+import { PageHeader } from "@/components/ui/PageHeader";
+import { ProgramsView } from "./_components/ProgramsView";
 
-export default function ManageProgramsPage() {
-  return <PagePlaceholder title="Manage Programs" />;
+export const metadata = { title: "Manage Programs" };
+
+export default function Page() {
+  return (
+    <div className="flex flex-col gap-6">
+      <PageHeader
+        title="Manage Programs"
+        description="Manage programs, modules, assessments, and grading configurations"
+      />
+      <ProgramsView />
+    </div>
+  );
 }

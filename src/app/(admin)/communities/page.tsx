@@ -1,5 +1,7 @@
-import CommunitiesPageContent from "./_components/CommunitiesPageContent";
+import { CommunitiesView } from "./_components/CommunitiesView";
 
-export default function CommunitiesPage() {
-  return <CommunitiesPageContent />;
+export const metadata = { title: "Communities" };
+
+export default function Page() {
+  return <CommunitiesView />;
 }

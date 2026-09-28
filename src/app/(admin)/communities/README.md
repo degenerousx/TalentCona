@@ -1,7 +1,7 @@
 # Communities
 
 - **Route:** `/communities`
-- **Design:** [Figma section](https://www.figma.com/design/KOLH84zZQHfrfQjsGhLiZO/Talent-cona-Admin-Portal--Copy-?node-id=293-31769)
+- **Design:** [Figma section](https://www.figma.com/design/wWTRvKpJtFXrBomS3CxQkf/Talent-cona-Admin-Portal--Copy---Copy-?node-id=293-31769)
 - **Branch:** `feature/communities` (from `Int-Code`)
 
 Only edit files inside this folder. Put this module's components in `_components/`.

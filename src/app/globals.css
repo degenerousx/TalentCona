@@ -1,16 +1,56 @@
 @import "tailwindcss";
 
-/* Design tokens from Figma — use these (e.g. bg-primary, text-danger) instead of hex values. */
+/*
+ * Design tokens from Figma — use these (e.g. bg-primary, text-danger) instead
+ * of hex values.
+ *
+ * Most neutrals and status tints in the design (gray-*, slate-*, green-*,
+ * blue-*, purple-*, orange-*, red-*) are Tailwind's default palette, so they
+ * are used directly. Only the colours specific to this product live here.
+ */
 @theme inline {
-  --color-primary: #302a91;
-  --color-danger: #ff4842;
-  --color-success: #00a63e;
-  --color-avatar: #6721af;
-  --color-page: #f1f5f9;
   --font-sans: var(--font-outfit);
+
+  /* Brand */
+  --color-primary: #302a91;
+  --color-primary-soft: #f5f0ff; /* active tab count badge */
+  --color-accent: #722fff; /* Talent Corner violet */
+  --color-accent-light: #bfa3ff; /* initials avatar */
+  --color-accent-deep: #491a99; /* initials avatar text */
+  --color-highlight: #a02fff; /* program names in fundraising */
+  --color-avatar: #6721af;
+
+  /* Text */
+  --color-heading: #0b1026; /* Gray/Darkest Gray */
+  --color-ink: #3a3a3a;
+  --color-muted: #9e9e9e;
+
+  /* Lines and surfaces */
+  --color-page: #f1f5f9; /* Gray/Background */
+  --color-stroke: #ebebeb; /* Stroke Color */
+  --color-hairline: #f5f5f7;
+
+  /* Status */
+  --color-success: #00c853;
+  --color-success-soft: #e8f5e9;
+  --color-warning: #fb8c00;
+  --color-warning-soft: #fff3e0;
+  --color-warning-strong: #f38120;
+  --color-info: #2196f3;
+  --color-info-soft: #e3f2fd;
+  --color-pending: #ffcc00;
+  --color-danger: #ff4842;
+  --color-teal: #0a9bad;
+  --color-teal-soft: #e6fbf7;
 }
 
 body {
   background: var(--color-page);
   color: #0f172a;
+}
+
+/* Visible keyboard focus everywhere, never for mouse users. */
+:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
 }

@@ -14,8 +14,11 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${outfit.variable} h-full antialiased`}>
-      <body className="min-h-full">{children}</body>
+    // The app shell is one viewport tall (see (admin)/layout.tsx): the document
+    // itself never scrolls, only the scroll boxes inside it. h-dvh there plus
+    // overflow-clip here means there is no leftover height to scroll into.
+    <html lang="en" className={`${outfit.variable} h-full overflow-clip antialiased`}>
+      <body className="h-full overflow-clip">{children}</body>
     </html>
   );
 }
