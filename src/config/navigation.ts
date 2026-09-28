@@ -25,7 +25,7 @@ export const NAV_ITEMS: NavItem[] = [
   { label: "Manage Programs", href: "/manage-programs", icon: "mynaui:academic-hat", enabled: true },
   { label: "Talent Corner", href: "/talent-corner", icon: "mingcute:sparkles-line", enabled: true },
   { label: "Financial Ops", href: "/financial-ops", icon: "iconoir:wallet", enabled: false },
-  { label: "Laptops", href: "/laptops", icon: "ic:baseline-laptop", enabled: false },
+  { label: "Laptops", href: "/laptops", icon: "ic:baseline-laptop", enabled: true },
   { label: "Communities", href: "/communities", icon: "fluent:people-community-24-regular", enabled: true },
   { label: "Referrals", href: "/referrals", icon: "tabler:transfer", enabled: false },
   { label: "Reports & Insights", href: "/reports-insights", icon: "iconoir:stats-report", enabled: true },
