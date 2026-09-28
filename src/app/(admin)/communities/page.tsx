@@ -1,5 +1,5 @@
-import PagePlaceholder from "@/components/layout/PagePlaceholder";
+import CommunitiesPageContent from "./_components/CommunitiesPageContent";
 
 export default function CommunitiesPage() {
-  return <PagePlaceholder title="Communities" />;
+  return <CommunitiesPageContent />;
 }
