@@ -1,9 +1,9 @@
 # Referrals
 
 - **Route:** `/referrals`
-- **Design:** _No Figma section yet — ask the designer._
-- **Branch:** `feature/referrals` (from `Int-Code`)
+- **Status:** Migrated to the Next.js App Router; the sidebar route is enabled.
 
-Only edit files inside this folder. Put this module's components in `_components/`.
-Stuff shared by several modules goes in `src/components/` — tell the team before changing it.
-When the page is ready, set `enabled: true` for this item in `src/config/navigation.ts`.
+The page includes the overview dashboard, referral ledger, withdrawal queue, commission
+settings, and referrer details. Ledger and withdrawal records remain in route-local UI
+state because there is no connected persistent backend. Processing a withdrawal only
+marks the demo request as processed; it does not transfer funds.

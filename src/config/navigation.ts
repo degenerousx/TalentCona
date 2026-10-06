@@ -18,13 +18,13 @@ export type NavItem = {
 export const NAV_ITEMS: NavItem[] = [
   { label: "Dashboard", href: "/dashboard", icon: "material-symbols:dashboard-outline", enabled: false },
   { label: "User Management", href: "/user-management", icon: "solar:user-linear", enabled: false },
-  { label: "Admin Management", href: "/admin-management", icon: "mingcute:user-star-line", enabled: false },
+  { label: "Admin Management", href: "/admin-management", icon: "mingcute:user-star-line", enabled: true },
   { label: "Admissions & Routing", href: "/admissions-routing", icon: "carbon:task-complete", enabled: false },
   { label: "Manage Programs", href: "/manage-programs", icon: "mynaui:academic-hat", enabled: false },
   { label: "Talent Corner", href: "/talent-corner", icon: "mingcute:sparkles-line", enabled: false },
   { label: "Financial Ops", href: "/financial-ops", icon: "iconoir:wallet", enabled: false },
   { label: "Laptops", href: "/laptops", icon: "ic:baseline-laptop", enabled: false },
   { label: "Communities", href: "/communities", icon: "fluent:people-community-24-regular", enabled: false },
-  { label: "Referrals", href: "/referrals", icon: "tabler:transfer", enabled: false },
+  { label: "Referrals", href: "/referrals", icon: "tabler:transfer", enabled: true },
   { label: "Reports & Insights", href: "/reports-insights", icon: "iconoir:stats-report", enabled: false },
 ];
