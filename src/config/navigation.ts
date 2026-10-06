@@ -18,7 +18,7 @@ export type NavItem = {
 export const NAV_ITEMS: NavItem[] = [
   { label: "Dashboard", href: "/dashboard", icon: "material-symbols:dashboard-outline", enabled: false },
   { label: "User Management", href: "/user-management", icon: "solar:user-linear", enabled: false },
-  { label: "Admin Management", href: "/admin-management", icon: "mingcute:user-star-line", enabled: false },
+  { label: "Admin Management", href: "/admin-management", icon: "mingcute:user-star-line", enabled: true },
   { label: "My Mentees", href: "/my-mentees", icon: "lucide:calendar", enabled: true },
   { label: "Sessions", href: "/sessions", icon: "simple-icons:codementor", enabled: true },
   { label: "Admissions & Routing", href: "/admissions-routing", icon: "carbon:task-complete", enabled: true },
@@ -27,6 +27,6 @@ export const NAV_ITEMS: NavItem[] = [
   { label: "Financial Ops", href: "/financial-ops", icon: "iconoir:wallet", enabled: false },
   { label: "Laptops", href: "/laptops", icon: "ic:baseline-laptop", enabled: true },
   { label: "Communities", href: "/communities", icon: "fluent:people-community-24-regular", enabled: true },
-  { label: "Referrals", href: "/referrals", icon: "tabler:transfer", enabled: false },
+  { label: "Referrals", href: "/referrals", icon: "tabler:transfer", enabled: true },
   { label: "Reports & Insights", href: "/reports-insights", icon: "iconoir:stats-report", enabled: true },
 ];
