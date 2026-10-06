@@ -1,4 +1,5 @@
-import { createFileRoute } from "@tanstack/react-router";
+"use client";
+
 import { FormEvent, useMemo, useState } from "react";
 import {
   Bell,
@@ -22,7 +23,6 @@ import {
   UsersRound,
   X,
 } from "lucide-react";
-import avatar from "@/assets/profile-avatar.jpg";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -75,18 +75,6 @@ const navItems = [
   ["Talent Corner", Sparkles], ["Financial Ops", CircleDollarSign], ["Laptops", Laptop],
   ["Communities", UsersRound], ["Referrals", Network], ["Reports & Insights", FileChartColumn],
 ] as const;
-
-export const Route = createFileRoute("/")({
-  head: () => ({ meta: [
-    { title: "Laptops | Talent Cona" },
-    { name: "description", content: "Manage Talent Cona laptop inventory, pricing, and publication status." },
-    { property: "og:title", content: "Laptops | Talent Cona" },
-    { property: "og:description", content: "Manage Talent Cona laptop inventory, pricing, and publication status." },
-    { property: "og:type", content: "website" },
-    { name: "twitter:card", content: "summary_large_image" },
-  ] }),
-  component: LaptopDashboard,
-});
 
 function BrandLogo({ compact = false }: { compact?: boolean }) {
   return <div className="flex items-center gap-2" aria-label="Talent Cona">
@@ -149,7 +137,7 @@ function FormField({ label, name, defaultValue, placeholder, type = "text" }: { 
   return <label className="space-y-2 text-sm font-semibold">{label}<Input required name={name} type={type} min={type === "number" ? 1 : undefined} defaultValue={defaultValue} placeholder={placeholder} className="h-11 font-normal" /></label>;
 }
 
-function LaptopDashboard() {
+export default function LaptopDashboard() {
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [laptops, setLaptops] = useState(initialLaptops);
@@ -173,7 +161,7 @@ function LaptopDashboard() {
         <div className="flex items-center gap-3"><Button variant="ghost" size="icon" className="md:hidden" onClick={() => setMobileOpen(true)} aria-label="Open navigation"><Menu /></Button><BrandLogo /></div>
         <div className="flex items-center gap-5">
           <Button variant="ghost" size="icon" className="relative rounded-full" aria-label="Notifications"><Bell className="size-6"/><span className="absolute right-2 top-2 size-2 rounded-full bg-destructive ring-2 ring-background" /></Button>
-          <img src={avatar} alt="User profile" width={816} height={816} className="size-10 rounded-full object-cover ring-1 ring-border" />
+          <img src="/profile-avatar.jpg" alt="User profile" width={816} height={816} className="size-10 rounded-full object-cover ring-1 ring-border" />
         </div>
       </header>
       <Sidebar collapsed={collapsed} mobileOpen={mobileOpen} onCollapse={() => setCollapsed(v => !v)} onMobileClose={() => setMobileOpen(false)} />

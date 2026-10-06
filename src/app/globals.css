@@ -3,10 +3,48 @@
 /* Design tokens from Figma — use these (e.g. bg-primary, text-danger) instead of hex values. */
 @theme inline {
   --color-primary: #302a91;
+  --color-primary-foreground: #ffffff;
+  --color-background: #ffffff;
+  --color-foreground: #27243d;
+  --color-card: #ffffff;
+  --color-popover: #ffffff;
+  --color-secondary: #f1f5f9;
+  --color-muted: #f1f5f9;
+  --color-muted-foreground: #64748b;
+  --color-accent: #f1f5f9;
+  --color-destructive: #e5484d;
+  --color-border: #e2e8f0;
+  --color-input: #e2e8f0;
+  --color-ring: #94a3b8;
   --color-danger: #ff4842;
   --color-success: #00a63e;
   --color-avatar: #6721af;
   --color-page: #f1f5f9;
+  --color-app-canvas: #f1f5f9;
+  --color-heading: #252246;
+  --color-brand: #302a91;
+  --color-brand-alt: #5b8fc2;
+  --color-nav-foreground: #27243d;
+  --color-count: #f0edfa;
+  --color-table-head: #f8fafc;
+  --color-table-label: #64748b;
+  --color-role: #f4e8f7;
+  --color-role-foreground: #8b3d9b;
+  --color-pending: #fff1c2;
+  --color-pending-foreground: #946c00;
+  --color-expired: #fee4e2;
+  --color-expired-foreground: #c43232;
+  --color-action: #5145cd;
+  --color-notification: #e5484d;
+  --color-finance-positive: #16a36a;
+  --color-finance-positive-soft: #e6f7ed;
+  --color-finance-expense: #e5484d;
+  --color-finance-blue: #4c6fff;
+  --color-finance-orange: #ee9b35;
+  --color-finance-purple: #923fc0;
+  --color-finance-info: #e8f0ff;
+  --color-finance-warning: #fff4df;
+  --shadow-card: 0 1px 2px rgb(15 23 42 / 10%);
   --font-sans: var(--font-outfit);
 }
 
