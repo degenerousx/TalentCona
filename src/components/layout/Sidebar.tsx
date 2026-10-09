@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState } from "react";
-import { Icon } from "@iconify/react";
+import { useEffect, useRef, useState } from "react";
+import { Icon } from "./AppIcon";
 import { NAV_ITEMS } from "@/config/navigation";
 
 // Logout icon exported from Figma (library icon "Icon=Logout", not on Iconify).
@@ -16,15 +16,37 @@ const LOGOUT_ICON = {
 export default function Sidebar() {
   const pathname = usePathname();
   const [collapsed, setCollapsed] = useState(false);
+  const activeRef = useRef<HTMLElement | null>(null);
+  // Callback ref so the same ref works for both the <Link> and <div> branches.
+  const setActiveRef = (el: HTMLElement | null) => {
+    activeRef.current = el;
+  };
+
+  const navRef = useRef<HTMLElement | null>(null);
+
+  // The menu is taller than the viewport on short screens, so the current item
+  // can sit below the fold — bring it back into view by scrolling the nav box
+  // itself. Never scrollIntoView(): that also scrolls every ancestor scroll
+  // box, including the overflow-hidden shell and the document, which slides the
+  // header off-screen and leaves blank space with no scrollbar to undo it.
+  useEffect(() => {
+    const nav = navRef.current;
+    const item = activeRef.current;
+    if (!nav || !item) return;
+    const top = item.offsetTop - nav.offsetTop;
+    const bottom = top + item.offsetHeight;
+    if (top < nav.scrollTop) nav.scrollTop = top;
+    else if (bottom > nav.scrollTop + nav.clientHeight) nav.scrollTop = bottom - nav.clientHeight;
+  }, [pathname, collapsed]);
 
   return (
     <aside
       className={`relative flex h-full shrink-0 flex-col border-r border-[#efefef] bg-white py-8 transition-[width] duration-200 ${
-        collapsed ? "w-24" : "w-67"
+        collapsed ? "w-24" : "w-70"
       }`}
     >
       {/* Menu scrolls on short screens; Logout below stays fixed at the bottom. */}
-      <nav className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-5 scrollbar-thin">
+      <nav ref={navRef} className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-5 scrollbar-thin">
         {NAV_ITEMS.map((item) => {
           const active = pathname.startsWith(item.href);
           const className = `flex h-14 shrink-0 items-center gap-4 rounded-lg px-4 text-base transition-colors ${
@@ -44,11 +66,23 @@ export default function Sidebar() {
 
           // Disabled items render as plain elements so clicking does nothing.
           return item.enabled ? (
-            <Link key={item.href} href={item.href} className={className} title={item.label}>
+            <Link
+              key={item.href}
+              ref={active ? setActiveRef : undefined}
+              href={item.href}
+              className={className}
+              title={item.label}
+            >
               {content}
             </Link>
           ) : (
-            <div key={item.href} className={className} title={item.label} aria-disabled="true">
+            <div
+              key={item.href}
+              ref={active ? setActiveRef : undefined}
+              className={className}
+              title={item.label}
+              aria-disabled="true"
+            >
               {content}
             </div>
           );
@@ -56,15 +90,15 @@ export default function Sidebar() {
       </nav>
 
       <div className="shrink-0 px-5 pt-6">
-        <button
-          type="button"
+        <Link
+          href="/sign-in"
           className={`flex h-14 w-full items-center gap-4 rounded-lg bg-danger px-4 text-base text-white ${
             collapsed ? "justify-center" : ""
           }`}
         >
           <Icon icon={LOGOUT_ICON} className="size-6 shrink-0" />
           {!collapsed && <span>Logout</span>}
-        </button>
+        </Link>
       </div>
 
       <button

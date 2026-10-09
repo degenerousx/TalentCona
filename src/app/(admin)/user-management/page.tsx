@@ -1,5 +1,10 @@
-import PagePlaceholder from "@/components/layout/PagePlaceholder";
+import type { Metadata } from "next";
+import UserManagement from "./_components/UserManagement";
+
+export const metadata: Metadata = {
+  title: "User Management · TalentCona",
+};
 
 export default function UserManagementPage() {
-  return <PagePlaceholder title="User Management" />;
+  return <UserManagement />;
 }

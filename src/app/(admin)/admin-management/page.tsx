@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import AdminManagementContent from "./_components/AdminManagementContent";
 
 export const metadata: Metadata = {
-  title: "Admin Management — Talent Cona",
+  title: "Admin Management",
   description: "Invite and manage Talent Cona administrative team members.",
 };
 
