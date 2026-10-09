@@ -123,7 +123,9 @@ export default function DashboardView() {
                     <p className={styles.reviewMeta}>{review.count} pending</p>
                   </div>
                 </div>
-                <button type="button" className={styles.reviewButton}>Review</button>
+                <Link href={review.href} className={styles.reviewButton}>
+                  Review
+                </Link>
               </li>
             ))}
           </ul>

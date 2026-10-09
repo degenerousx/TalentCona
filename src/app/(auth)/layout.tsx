@@ -1,8 +1,9 @@
 /**
- * Sign-in, forgot and reset password: no admin header or sidebar. The document
- * never scrolls (see the root layout), so this box scrolls on small screens
- * where the auth artboard is taller than the viewport.
+ * Sign-in, forgot and reset password: no admin header or sidebar.
+ *
+ * No scroll box here — AuthShell is exactly one viewport tall and its card
+ * scrolls internally if the window is too short, so the page never scrolls.
  */
 export default function AuthLayout({ children }: { children: React.ReactNode }) {
-  return <div className="h-dvh overflow-y-auto">{children}</div>;
+  return children;
 }

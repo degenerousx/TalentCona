@@ -97,3 +97,14 @@ body {
   outline: 2px solid var(--color-accent);
   outline-offset: 2px;
 }
+
+/*
+ * Images can't be dragged out or saved with a long-press (see ImageGuard for
+ * the right-click menu). This only deters casual saving: screenshots and the
+ * browser's developer tools can always get at anything shown on screen.
+ */
+img {
+  -webkit-user-drag: none;
+  -webkit-touch-callout: none;
+  user-select: none;
+}

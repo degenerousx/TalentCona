@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Noto_Color_Emoji, Outfit } from "next/font/google";
+import ImageGuard from "@/components/layout/ImageGuard";
 import "./globals.css";
 
 const outfit = Outfit({
@@ -25,7 +26,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     // itself never scrolls, only the scroll boxes inside it. h-dvh there plus
     // overflow-clip here means there is no leftover height to scroll into.
     <html lang="en" className={`${outfit.variable} ${notoEmoji.variable} h-full overflow-clip antialiased`}>
-      <body className="h-full overflow-clip">{children}</body>
+      <body className="h-full overflow-clip">
+        <ImageGuard />
+        {children}
+      </body>
     </html>
   );
 }

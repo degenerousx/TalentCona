@@ -14,8 +14,8 @@ Styling is CSS Modules (`*.module.css` next to each component).
 | `/forgot-password` | `forgot-password/page.tsx` → `_components/ForgotPasswordForm.tsx` | Request a reset email |
 | `/reset-password` | `reset-password/page.tsx` → `_components/ResetPasswordForm.tsx` | New password, then the "Congratulations!" modal (`_components/SuccessModal.tsx`) |
 
-- `_components/AuthShell.tsx` — the shared 1440 × 1024 artboard: waves, logo, illustration, floating badges. The wave and line art paths are exported straight from Figma.
-- `_components/ScaledStage.tsx` — fits the page to the window with no scrolling, at Figma size. Each column (illustration, card) keeps the Figma ratio of space above and below it, so a 1440 × 1024 window shows exactly the Figma frame; on shorter windows the gaps tighten, and a column shrinks only if it is taller than the window. Below 900px the page stacks (logo, card).
+- `_components/AuthShell.tsx` — the responsive page layout (Tailwind). Two columns at Figma width (illustration 569px, card 567px) with Figma side margins. Each column has flexible spacers in the Figma ratio of space above/below it (never less than a minimum margin), so a 1440 × 1024 window shows the Figma layout and any other window fits without scrolling. Type and the card stay at design size; the illustration is what shrinks on short windows. Below `lg` (1024px) it stacks: logo, then card.
+- `_components/AuthArt.tsx` — the Figma artwork as SVG: purple band, line art, dots and stars (`BandArt`), and the waves behind and in front of the illustration (`BackWaves`, `FrontWave`). Paths are exported from Figma; AuthShell places them in Figma coordinates relative to the logo and illustration.
 - `_components/icons.tsx` — icons used only by these pages.
 
 There is no auth API yet: every valid submit succeeds and Sign In goes to `/dashboard`.

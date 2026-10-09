@@ -15,12 +15,12 @@ export type Stat = {
 export const STATS: Stat[] = [
   { label: "Total Students", value: "1,247", badge: "+12%", badgeTone: "positive", iconBg: "#2B7FFF", icon: "users", href: "/user-management" },
   { label: "Active Students", value: "2,847", badge: "+12%", badgeTone: "positive", iconBg: "#FFCC00", icon: "users", href: "/user-management" },
-  { label: "Total Mentors", value: "89", badge: "+5 new", badgeTone: "positive", iconBg: "#AD46FF", icon: "cap", href: "#" },
-  { label: "Assigned Mentors", value: "89", badge: "Active", badgeTone: "positive", iconBg: "#00C950", icon: "cap", href: "#" },
+  { label: "Total Mentors", value: "89", badge: "+5 new", badgeTone: "positive", iconBg: "#AD46FF", icon: "cap", href: "/user-management#mentors" },
+  { label: "Assigned Mentors", value: "89", badge: "Active", badgeTone: "positive", iconBg: "#00C950", icon: "cap", href: "/user-management#mentors" },
   { label: "Mentor-Student Ratio", value: "1:25", badge: "Optimal", badgeTone: "positive", iconBg: "#CB30E0", icon: "cap" },
-  { label: "Total Revenue", value: "$284,500", badge: "+8%", badgeTone: "positive", iconBg: "#00C0E8", icon: "dollar", href: "#" },
-  { label: "Active Loan Requests", value: "23", badge: "Monitoring", badgeTone: "warning", iconBg: "#FF6900", icon: "clock", href: "#" },
-  { label: "Referral Growth", value: "342", badge: "1.8x viral", badgeTone: "positive", iconBg: "#FF2D55", icon: "trend", href: "#" },
+  { label: "Total Revenue", value: "$284,500", badge: "+8%", badgeTone: "positive", iconBg: "#00C0E8", icon: "dollar", href: "/financial-ops" },
+  { label: "Active Loan Requests", value: "23", badge: "Monitoring", badgeTone: "warning", iconBg: "#FF6900", icon: "clock", href: "/financial-ops#loans" },
+  { label: "Referral Growth", value: "342", badge: "1.8x viral", badgeTone: "positive", iconBg: "#FF2D55", icon: "trend", href: "/referrals" },
 ];
 
 export const GROWTH = {
@@ -42,9 +42,11 @@ export const ACTIVITY: Activity[] = [
   { text: "Fundraising campaign completed: Adebayo Ojo", time: "2 hrs ago", kind: "success" },
 ];
 
+// "Review" opens where each queue is handled: the Pending Reviews table on the
+// Mentors tab, and the Communities page (join requests are on its Members tab).
 export const PENDING_REVIEWS = [
-  { title: "Mentor Applications", count: 8, kind: "mentor" as const },
-  { title: "Join Communities Requests", count: 5, kind: "community" as const },
+  { title: "Mentor Applications", count: 8, kind: "mentor" as const, href: "/user-management#mentors" },
+  { title: "Join Communities Requests", count: 5, kind: "community" as const, href: "/communities" },
 ];
 
 export const PERFORMANCE = [

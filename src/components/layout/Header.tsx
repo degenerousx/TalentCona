@@ -1,5 +1,5 @@
 import Image from "next/image";
-import { Icon } from "@iconify/react";
+import { Icon } from "./AppIcon";
 
 export default function Header() {
   return (
@@ -9,7 +9,13 @@ export default function Header() {
         <button type="button" aria-label="Notifications" className="text-slate-900">
           <Icon icon="mdi:bell-outline" className="size-6" />
         </button>
-        <div className="size-8 rounded-full bg-avatar" aria-label="Profile" />
+        <Image
+          src="/images/avatar-john.png"
+          alt="John's profile"
+          width={32}
+          height={32}
+          className="size-8 rounded-full object-cover"
+        />
       </div>
     </header>
   );

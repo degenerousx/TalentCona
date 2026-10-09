@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { Icon } from "@iconify/react";
+import { Icon } from "./AppIcon";
 import { NAV_ITEMS } from "@/config/navigation";
 
 // Logout icon exported from Figma (library icon "Icon=Logout", not on Iconify).
