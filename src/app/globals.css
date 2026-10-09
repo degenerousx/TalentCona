@@ -74,6 +74,19 @@
   --shadow-card: 0 1px 2px rgb(15 23 42 / 10%);
 }
 
+/* Plain CSS variables read by the CSS Modules of Dashboard, User Management,
+   Financial Ops and the auth pages (they don't use Tailwind classes). */
+:root {
+  --brand: #302a91;
+  --ink: #0b1026;
+  --ink-2: #0f172a;
+  --ink-3: #212121;
+  --muted: #616161;
+  --border: #f5f5f5;
+  --border-2: #f1f5f9;
+  --surface: #ffffff;
+}
+
 body {
   background: var(--color-page);
   color: #0f172a;

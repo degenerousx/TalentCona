@@ -90,15 +90,15 @@ export default function Sidebar() {
       </nav>
 
       <div className="shrink-0 px-5 pt-6">
-        <button
-          type="button"
+        <Link
+          href="/sign-in"
           className={`flex h-14 w-full items-center gap-4 rounded-lg bg-danger px-4 text-base text-white ${
             collapsed ? "justify-center" : ""
           }`}
         >
           <Icon icon={LOGOUT_ICON} className="size-6 shrink-0" />
           {!collapsed && <span>Logout</span>}
-        </button>
+        </Link>
       </div>
 
       <button
