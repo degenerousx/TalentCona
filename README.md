@@ -1,7 +1,7 @@
 # Talent Cona Admin Portal
 
 Next.js (App Router) + TypeScript + Tailwind CSS.
-Design: [Figma — Talent Cona Admin Portal](https://www.figma.com/design/KOLH84zZQHfrfQjsGhLiZO/Talent-cona-Admin-Portal--Copy-?node-id=0-1)
+
 
 ## Getting started
 
