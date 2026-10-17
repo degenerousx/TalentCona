@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { EyeIcon, EyeSlashIcon, GoogleIcon } from "./icons";
+import { EyeIcon, EyeSlashIcon } from "./icons";
 
 // Values from the Figma frame (412:7781).
 const field =
@@ -93,36 +93,12 @@ export default function SignInForm() {
           </Link>
         </div>
 
-        <div className="flex flex-col items-center gap-4">
-          <button
-            type="submit"
-            className="h-12 w-full rounded-md bg-brand text-sm leading-5 font-semibold text-white transition-colors hover:bg-[#27227a]"
-          >
-            <span className="opacity-60">Sign In</span>
-          </button>
-          <p className="text-sm leading-5 text-[#0b1026]">
-            Don&rsquo;t have an account?{" "}
-            <Link href="#" className="text-brand hover:underline">
-              Sign up
-            </Link>
-          </p>
-        </div>
-
-        <div className="flex items-center justify-between gap-4">
-          <span className="h-px w-[147px] shrink bg-[#f1f5f9]" />
-          <span className="text-base leading-5 text-[#0b1026]/60">Or</span>
-          <span className="h-px w-[147px] shrink bg-[#f1f5f9]" />
-        </div>
-
-        <div className="flex justify-center">
-          <button
-            type="button"
-            className="flex h-14 w-[230px] items-center justify-center gap-3 rounded-[10px] border border-brand bg-white text-base leading-5 text-[#0b1026] transition-colors hover:bg-[#f7f6fe]"
-          >
-            <GoogleIcon />
-            Google
-          </button>
-        </div>
+        <button
+          type="submit"
+          className="h-12 w-full rounded-md bg-brand text-sm leading-5 font-semibold text-white transition-colors hover:bg-[#27227a]"
+        >
+          <span className="opacity-60">Sign In</span>
+        </button>
       </form>
     </div>
   );
