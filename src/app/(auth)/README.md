@@ -18,4 +18,4 @@ Styling is CSS Modules (`*.module.css` next to each component).
 - `_components/AuthArt.tsx` — the Figma artwork as SVG: purple band, line art, dots and stars (`BandArt`), and the waves behind and in front of the illustration (`BackWaves`, `FrontWave`). Paths are exported from Figma; AuthShell places them in Figma coordinates relative to the logo and illustration.
 - `_components/icons.tsx` — icons used only by these pages.
 
-There is no auth API yet: every valid submit succeeds and Sign In goes to `/dashboard`.
+Admins can't create their own accounts, so there is no sign-up link and no Google sign-in. There is no auth API yet: every valid submit succeeds and Sign In goes to `/dashboard`.
