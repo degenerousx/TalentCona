@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import AuthShell from "../_components/AuthShell";
 import SignInForm from "../_components/SignInForm";
 
@@ -13,7 +14,10 @@ export default function SignInPage() {
       cardTop={206.85}
       cardHeight={701.31}
     >
-      <SignInForm />
+      {/* SignInForm reads ?next= (useSearchParams), which needs a Suspense boundary. */}
+      <Suspense>
+        <SignInForm />
+      </Suspense>
     </AuthShell>
   );
 }

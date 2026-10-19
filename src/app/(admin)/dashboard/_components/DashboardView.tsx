@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { WelcomeHeading } from "@/components/layout/CurrentAdmin";
 import GrowthChart from "./GrowthChart";
 import { ACTIVITY, GROWTH, PENDING_REVIEWS, PERFORMANCE, STATS, type Activity, type Stat } from "./data";
 import {
@@ -58,9 +59,7 @@ export default function DashboardView() {
   return (
     <div className={styles.dashboard}>
       <header className={styles.welcome}>
-        <h1 className={styles.welcomeTitle}>
-          Welcome, John! <span className={styles.emoji}>👋</span>
-        </h1>
+        <WelcomeHeading className={styles.welcomeTitle} emojiClassName={styles.emoji} />
         <p className={styles.welcomeText}>Welcome to your TalentCona command center</p>
       </header>
 
