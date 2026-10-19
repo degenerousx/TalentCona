@@ -18,4 +18,19 @@ Styling is CSS Modules (`*.module.css` next to each component).
 - `_components/AuthArt.tsx` — the Figma artwork as SVG: purple band, line art, dots and stars (`BandArt`), and the waves behind and in front of the illustration (`BackWaves`, `FrontWave`). Paths are exported from Figma; AuthShell places them in Figma coordinates relative to the logo and illustration.
 - `_components/icons.tsx` — icons used only by these pages.
 
-Admins can't create their own accounts, so there is no sign-up link and no Google sign-in. There is no auth API yet: every valid submit succeeds and Sign In goes to `/dashboard`.
+Admins can't create their own accounts, so there is no sign-up link and no Google sign-in.
+
+## Sign-in flow
+
+Sign In calls `login()` (`src/lib/auth.ts`), then goes to `/verify-identity` (`_components/MfaForm.tsx`, no Figma frame yet):
+
+- **Already enrolled** (`mfaChallengePurpose: "verify"`): enter the 6-digit authenticator code.
+- **First sign-in**: scan the QR code (or type the key), then enter the first code.
+
+Either way the admin lands on `?next=` (set by the admin layout's gate) or `/dashboard`. Reloading `/verify-identity` returns to sign-in — the challenge is kept in memory only.
+
+## Password reset
+
+- `/forgot-password` → `POST /auth/forgot-password { email }`, then a "Check Your Email" message (no Figma frame). The backend returns 200 for unknown emails too, so the message never confirms an account exists.
+- `/reset-password?token=…` → `POST /auth/reset-password { token, newPassword }`, then the success modal. A bad or expired token is a 401 ("Invalid or expired reset token") and offers a new link; 400s show the backend's message (e.g. new password same as current). Minimum 8 characters.
+- **Unverified:** that the emailed link points at this portal with `?token=`. The backend builds the link — confirm with the backend team, or request a reset and inspect the email.

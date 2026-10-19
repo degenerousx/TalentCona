@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import AuthShell from "../_components/AuthShell";
 import ResetPasswordForm from "../_components/ResetPasswordForm";
 
@@ -13,7 +14,10 @@ export default function ResetPasswordPage() {
       cardTop={303}
       cardHeight={417.99}
     >
-      <ResetPasswordForm />
+      {/* ResetPasswordForm reads ?token= (useSearchParams), which needs a Suspense boundary. */}
+      <Suspense>
+        <ResetPasswordForm />
+      </Suspense>
     </AuthShell>
   );
 }

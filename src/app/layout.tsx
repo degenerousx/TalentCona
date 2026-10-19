@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Noto_Color_Emoji, Outfit } from "next/font/google";
 import ImageGuard from "@/components/layout/ImageGuard";
+import QueryProvider from "@/components/providers/QueryProvider";
 import "./globals.css";
 
 const outfit = Outfit({
@@ -28,7 +29,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html lang="en" className={`${outfit.variable} ${notoEmoji.variable} h-full overflow-clip antialiased`}>
       <body className="h-full overflow-clip">
         <ImageGuard />
-        {children}
+        <QueryProvider>{children}</QueryProvider>
       </body>
     </html>
   );
