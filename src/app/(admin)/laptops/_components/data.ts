@@ -1,11 +1,10 @@
 /**
- * Laptops — mock inventory for the Laptops module (Figma section 293:29068).
- *
- * The portal has no API yet, so every module ships its screen data as typed
- * constants. Swap these for fetches when the backend lands.
+ * Laptops — UI types, form options and fixtures for the Laptops module
+ * (Figma section 293:29068). The API shapes and mapping live in `api.ts`.
  */
 
-export type LaptopStatus = "Published" | "Pending" | "Draft";
+/** Mirrors the backend's `publicationStatus`. Only drafts can be deleted. */
+export type LaptopStatus = "Published" | "Draft" | "Archived";
 export type StorageType = "SSD" | "HDD";
 
 export type Laptop = {
@@ -14,9 +13,10 @@ export type Laptop = {
   brand: string;
   model: string;
   deviceName: string;
-  /** File name of the uploaded cover (no upload API yet). */
+  /** URL of the uploaded cover image, if any. */
   cover?: string;
-  program: string;
+  /** Programs this laptop is suitable for. */
+  programIds: string[];
   /** Price in naira. */
   amount: number;
   // Step 2 — Specifications
@@ -35,6 +35,9 @@ export type Laptop = {
 /** Everything the add/edit form collects. */
 export type LaptopDraft = Omit<Laptop, "id" | "status" | "updated">;
 
+/** A program the laptop can be marked suitable for. */
+export type ProgramOption = { id: string; title: string };
+
 export const brands = ["Apple", "Dell", "HP", "Lenovo", "Asus", "Acer", "Microsoft"];
 
 export const processors = [
@@ -47,20 +50,11 @@ export const processors = [
   "Apple M3",
 ];
 
-export const programs = [
-  "Front-End Development",
-  "Back-End Development",
-  "Full-Stack Development",
-  "Mobile Dev & UI/UX",
-  "Product Design",
-  "Data Analysis",
-];
-
 export const emptyDraft: LaptopDraft = {
   brand: "",
   model: "",
   deviceName: "",
-  program: "",
+  programIds: [],
   amount: 0,
   processor: "",
   ram: "",
@@ -87,15 +81,14 @@ export const specChips = (l: Laptop) =>
 
 export const formatNaira = (amount: number) => `₦${amount.toLocaleString("en-NG")}`;
 
-export const today = () => new Date().toISOString().slice(0, 10);
-
+/** Test fixtures — the shape `toLaptop` in api.ts produces. */
 export const initialLaptops: Laptop[] = [
   {
     id: "dell-xps-13-plus",
     brand: "Dell",
     model: "XPS 13 Plus",
     deviceName: "XPS 13 Plus — Graphite",
-    program: "Full-Stack Development",
+    programIds: ["program-full-stack"],
     amount: 1_285_000,
     processor: "Intel Core i7-1360P",
     ram: "16GB",
@@ -112,16 +105,16 @@ export const initialLaptops: Laptop[] = [
     brand: "Apple",
     model: "MacBook Air M2",
     deviceName: "MacBook Air M2 — Midnight",
-    program: "Mobile Dev & UI/UX",
+    programIds: ["program-product-design"],
     amount: 1_450_000,
-    processor: "Intel Core i7-1360P",
+    processor: "Apple M2",
     ram: "16GB",
     storage: "512GB",
     storageType: "SSD",
     screenSize: '13.6"',
     resolution: "2560 × 1664",
     os: "macOS Sonoma",
-    status: "Published",
+    status: "Draft",
     updated: "2024-02-16",
   },
   {
@@ -129,7 +122,7 @@ export const initialLaptops: Laptop[] = [
     brand: "HP",
     model: "EliteBook 840 G9",
     deviceName: "EliteBook 840 G9 — Silver",
-    program: "Data Analysis",
+    programIds: ["program-data-analysis"],
     amount: 980_000,
     processor: "Intel Core i7-1360P",
     ram: "16GB",
@@ -138,7 +131,7 @@ export const initialLaptops: Laptop[] = [
     screenSize: '14"',
     resolution: "1920 × 1200",
     os: "Windows 11 Pro",
-    status: "Pending",
+    status: "Archived",
     updated: "2024-02-16",
   },
 ];
