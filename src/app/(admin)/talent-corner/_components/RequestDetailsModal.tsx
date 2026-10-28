@@ -4,6 +4,7 @@ import { ExternalLink } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Modal, ModalSection } from "@/components/ui/Modal";
 import { Pill } from "@/components/ui/Pill";
+import { ErrorState } from "@/components/ui/States";
 import { Tag, TagList } from "@/components/ui/Tag";
 import { RequestStatusPill } from "./RequestCard";
 import { longDate, totalPositions, type TalentRequest } from "./data";
@@ -12,6 +13,8 @@ type Props = {
   request: TalentRequest | null;
   onClose: () => void;
   onMarkFulfilled: (id: string) => void;
+  isFulfillPending: boolean;
+  fulfillError: unknown;
 };
 
 const caps = "text-xs leading-4 font-medium text-slate-700 uppercase";
@@ -32,7 +35,13 @@ function SkillGroup({ title, skills }: { title: string; skills: string[] }) {
   );
 }
 
-export function RequestDetailsModal({ request, onClose, onMarkFulfilled }: Props) {
+export function RequestDetailsModal({
+  request,
+  onClose,
+  onMarkFulfilled,
+  isFulfillPending,
+  fulfillError,
+}: Props) {
   if (!request) return null;
 
   const company = [
@@ -76,9 +85,20 @@ export function RequestDetailsModal({ request, onClose, onMarkFulfilled }: Props
       subtitle={<p className="text-base leading-6 text-slate-700">Talent Request Details</p>}
       footer={
         request.status === "pending" ? (
-          <Button variant="primary" size="lg" className="w-full" onClick={() => onMarkFulfilled(request.id)}>
-            Mark as Fulfilled
-          </Button>
+          <div className="flex flex-col gap-3">
+            {fulfillError !== null && fulfillError !== undefined ? (
+              <ErrorState error={fulfillError} title="Couldn't fulfill talent request" />
+            ) : null}
+            <Button
+              variant="primary"
+              size="lg"
+              className="w-full"
+              onClick={() => onMarkFulfilled(request.id)}
+              disabled={isFulfillPending}
+            >
+              {isFulfillPending ? "Marking as Fulfilled…" : "Mark as Fulfilled"}
+            </Button>
+          </div>
         ) : undefined
       }
     >
