@@ -12,7 +12,7 @@ export default function Page() {
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
-        <PageHeader title="Laptops" description="Manage transactions, wallets, and loan repayments" />
+        <PageHeader title="Laptops" description="Manage laptop inventory, pricing, and publication status" />
         <Link href="/laptops/new" className={buttonClasses({ size: "sm", className: "h-10 px-4 font-semibold" })}>
           Add Laptop
         </Link>

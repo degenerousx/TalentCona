@@ -1,88 +1,108 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
 import { useState } from "react";
-import {
-  ActivityIcon,
-  CalendarIcon,
-  ClockIcon,
-  DollarSignIcon,
-  FileTextIcon,
-  LaptopIcon,
-  MessageSquareIcon,
-  VideoIcon,
-} from "@/components/icons";
+import { ActivityIcon, CalendarIcon, ClockIcon, DollarSignIcon, FileTextIcon, LaptopIcon, MessageSquareIcon, VideoIcon } from "@/components/icons";
+import { LoadingState, QueryState, describeError } from "@/components/ui/States";
 import CampaignPanel from "./CampaignPanel";
 import EngagementPanel from "./EngagementPanel";
-import LoanPanel from "./LoanPanel";
 import PerformancePanel from "./PerformancePanel";
 import StudentHero from "./StudentHero";
-import { DEFAULT_ACTIVITY, type ActivityKind, type Person, type Program, type Student } from "../data/students";
+import { fetchMoreActivity, formatMoney, useEnrollment, useStudent, type ActivityItem, type Enrollment } from "../api";
+import { formatDate, formatTime, initials } from "../data/students";
 import styles from "./ProgramDetail.module.css";
 
-const TABS = ["overview", "performance", "engagement", "loan", "campaign"] as const;
+/**
+ * The design's Loan tab is left out: `/admin/loans` can't be filtered by
+ * student and has no documented item shape yet.
+ */
+const TABS = ["overview", "performance", "engagement", "campaign"] as const;
 type Tab = (typeof TABS)[number];
 
-const ACTIVITY_ICON: Record<ActivityKind, React.ReactNode> = {
-  submission: <FileTextIcon size={16} color="#155DFC" />,
-  session: <VideoIcon size={16} color="#00A63E" />,
-  payment: <DollarSignIcon size={16} color="#00A63E" />,
-  login: <ActivityIcon size={16} color="#4A5565" />,
-  message: <MessageSquareIcon size={16} color="#155DFC" />,
-};
+/** Icon by activity `action` (only MENTORSHIP_SESSION_COMPLETED seen so far). */
+function activityIcon(action: string) {
+  if (action.includes("SESSION")) return <VideoIcon size={16} color="#00A63E" />;
+  if (action.includes("PAYMENT")) return <DollarSignIcon size={16} color="#00A63E" />;
+  if (action.includes("SUBMI") || action.includes("PROJECT")) return <FileTextIcon size={16} color="#155DFC" />;
+  if (action.includes("MESSAGE")) return <MessageSquareIcon size={16} color="#155DFC" />;
+  return <ActivityIcon size={16} color="#4A5565" />;
+}
 
-function PersonCard({ person, role, tone }: { person: Person | null; role: string; tone: "mentor" | "advisor" }) {
+function PersonCard({ name, role, tone }: { name: string | null; role: string; tone: "mentor" | "advisor" }) {
   return (
     <div className={styles.person}>
       <div className={`${styles.photo} ${styles[tone]}`}>
-        {person ? (
-          <Image
-            className={tone === "mentor" ? styles.photoMentor : styles.photoAdvisor}
-            src={person.photo}
-            alt={person.name}
-            width={200}
-            height={tone === "mentor" ? 200 : 181}
-          />
-        ) : (
-          <span className={styles.photoEmpty} aria-hidden="true">?</span>
-        )}
+        <span className={`${styles.photoEmpty} ${name ? styles.photoInitials : ""}`} aria-hidden="true">
+          {name ? initials(name) : "?"}
+        </span>
       </div>
-      <p className={person ? styles.personName : `${styles.personName} ${styles.unassigned}`}>{person?.name ?? "Unassigned"}</p>
+      <p className={name ? styles.personName : `${styles.personName} ${styles.unassigned}`}>{name ?? "Unassigned"}</p>
       <span className={`${styles.role} ${styles[`${tone}Role`]}`}>{role}</span>
     </div>
   );
 }
 
-function Overview({ student, program }: { student: Student; program: Program }) {
-  const activity = program.activity ?? DEFAULT_ACTIVITY;
+function Overview({ studentId, enrollment: e }: { studentId: string; enrollment: Enrollment }) {
+  const [more, setMore] = useState<ActivityItem[]>([]);
+  const [cursor, setCursor] = useState(e.nextActivityCursor);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const activity = [...e.activity, ...more];
+
+  const loadMore = async () => {
+    if (!cursor) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const page = await fetchMoreActivity(studentId, e.enrollmentId, cursor);
+      setMore((m) => [...m, ...page.items]);
+      setCursor(page.next);
+    } catch (err) {
+      setError(describeError(err).message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const payment = e.payment;
+  const funding = payment ? [payment.method, payment.plan].filter(Boolean).join(" · ") : "No payment yet";
+
   return (
     <div className={styles.overview}>
       <div className={styles.activity}>
         <h2 className={styles.heading}>Recent Activity</h2>
-        <ul className={styles.activityList}>
-          {activity.map((a) => (
-            <li key={`${a.title}-${a.date}-${a.time}`} className={styles.activityItem}>
-              <span className={styles.activityIcon}>{ACTIVITY_ICON[a.kind]}</span>
-              <div className={styles.activityBody}>
-                <p className={styles.activityTitle}>{a.title}</p>
-                <p className={styles.activityMeta}>
-                  <CalendarIcon size={14} color="#4A5565" strokeWidth={1.67} />
-                  <time dateTime={a.date}>{a.date}</time>
-                  <ClockIcon size={14} color="#4A5565" strokeWidth={1.67} />
-                  <span>{a.time}</span>
-                </p>
-              </div>
-              <span className={styles.status}>{a.status}</span>
-            </li>
-          ))}
-        </ul>
+        {activity.length === 0 ? (
+          <p className={styles.noActivity}>No activity in this program yet.</p>
+        ) : (
+          <ul className={styles.activityList}>
+            {activity.map((a) => (
+              <li key={a.id} className={styles.activityItem}>
+                <span className={styles.activityIcon}>{activityIcon(a.action)}</span>
+                <div className={styles.activityBody}>
+                  <p className={styles.activityTitle}>{a.label}</p>
+                  <p className={styles.activityMeta}>
+                    <CalendarIcon size={14} color="#4A5565" strokeWidth={1.67} />
+                    <time dateTime={a.at.toISOString()}>{formatDate(a.at)}</time>
+                    <ClockIcon size={14} color="#4A5565" strokeWidth={1.67} />
+                    <span>{formatTime(a.at)}</span>
+                  </p>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+        {error && <p role="alert" className={styles.moreError}>{error}</p>}
+        {cursor && (
+          <button type="button" className={styles.more} onClick={loadMore} disabled={loading}>
+            {loading ? "Loading…" : "Show more"}
+          </button>
+        )}
       </div>
 
       <aside className={styles.side}>
         <div className={styles.people}>
-          <PersonCard person={program.mentor} role="Mentor" tone="mentor" />
-          <PersonCard person={program.advisor} role="Program Advisor" tone="advisor" />
+          <PersonCard name={e.mentor} role="Mentor" tone="mentor" />
+          <PersonCard name={e.advisor} role="Program Advisor" tone="advisor" />
         </div>
 
         <div className={`${styles.info} ${styles.infoFunding}`}>
@@ -90,7 +110,10 @@ function Overview({ student, program }: { student: Student; program: Program }) 
             <DollarSignIcon size={18} color="#9810FA" />
             <span>Funding</span>
           </h3>
-          <p className={styles.infoText}>{student.payment}</p>
+          <p className={styles.infoText}>
+            {funding}
+            {payment?.paid && <> ({formatMoney(payment.paid)} paid)</>}
+          </p>
         </div>
 
         <div className={`${styles.info} ${styles.infoLaptop}`}>
@@ -98,7 +121,7 @@ function Overview({ student, program }: { student: Student; program: Program }) 
             <LaptopIcon size={18} color="#00A63E" />
             <span>Laptop</span>
           </h3>
-          <p className={styles.infoText}>{student.hasLaptop ? "Provided" : "Not provided"}</p>
+          <p className={styles.infoText}>{payment?.laptop ? "Included" : "Not included"}</p>
         </div>
 
         <div className={`${styles.info} ${styles.infoActive}`}>
@@ -106,61 +129,67 @@ function Overview({ student, program }: { student: Student; program: Program }) 
             <ActivityIcon size={18} color="#4A5565" strokeWidth={1.5} />
             <span>Last Active</span>
           </h3>
-          <p className={styles.infoText}>{student.lastActive}</p>
+          <p className={styles.infoText}>{e.lastActiveAt ? `${formatDate(e.lastActiveAt)}, ${formatTime(e.lastActiveAt)}` : "No activity yet"}</p>
         </div>
       </aside>
     </div>
   );
 }
 
-export default function ProgramDetail({ student, program }: { student: Student; program: Program }) {
+export default function ProgramDetail({ studentId, enrollmentId }: { studentId: string; enrollmentId: string }) {
   const [tab, setTab] = useState<Tab>("overview");
+  const student = useStudent(studentId);
+  const enrollment = useEnrollment(studentId, enrollmentId);
 
   return (
     <div className={styles.page}>
       <div className={styles.backRow}>
-        <Link href={`/user-management/${student.id}`} className={styles.back}>
+        <Link href={`/user-management/${studentId}`} className={styles.back}>
           ← Back
         </Link>
       </div>
 
-      <StudentHero student={student} subtitle={program.programName} programId={program.id} />
+      <QueryState query={student} errorTitle="Couldn't load this student" loading={<LoadingState variant="block" label="Loading student…" />}>
+        {(s) => (
+          <>
+            <StudentHero student={s} subtitle={enrollment.data?.title} />
 
-      <section className={styles.card} aria-label={`${program.title} details`}>
-        <div className={styles.tabs} role="tablist" aria-label="Program details">
-          {TABS.map((t) => (
-            <button
-              key={t}
-              type="button"
-              role="tab"
-              id={`tab-${t}`}
-              aria-selected={tab === t}
-              aria-controls={`panel-${t}`}
-              className={`${styles.tab} ${styles[`tab_${t}`]}`}
-              onClick={() => setTab(t)}
-            >
-              {t}
-            </button>
-          ))}
-        </div>
+            <section className={styles.card} aria-label={`${enrollment.data?.title ?? "Program"} details`}>
+              <div className={styles.tabs} role="tablist" aria-label="Program details">
+                {TABS.map((t) => (
+                  <button
+                    key={t}
+                    type="button"
+                    role="tab"
+                    id={`tab-${t}`}
+                    aria-selected={tab === t}
+                    aria-controls={`panel-${t}`}
+                    className={`${styles.tab} ${styles[`tab_${t}`]}`}
+                    onClick={() => setTab(t)}
+                  >
+                    {t}
+                  </button>
+                ))}
+              </div>
 
-        {/* Every panel is rendered and toggled with `hidden`, so the markup works without JS too. */}
-        {TABS.map((t) => (
-          <div key={t} role="tabpanel" id={`panel-${t}`} aria-labelledby={`tab-${t}`} hidden={tab !== t}>
-            {t === "overview" ? (
-              <Overview student={student} program={program} />
-            ) : t === "performance" ? (
-              <PerformancePanel program={program} />
-            ) : t === "engagement" ? (
-              <EngagementPanel student={student} />
-            ) : t === "loan" ? (
-              <LoanPanel student={student} />
-            ) : (
-              <CampaignPanel student={student} />
-            )}
-          </div>
-        ))}
-      </section>
+              {/* Only the open tab is rendered, so each tab loads its data when first opened. */}
+              <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
+                {tab === "overview" ? (
+                  <QueryState query={enrollment} errorTitle="Couldn't load this program" loading={<LoadingState variant="block" />}>
+                    {(e) => <Overview studentId={studentId} enrollment={e} />}
+                  </QueryState>
+                ) : tab === "performance" ? (
+                  <PerformancePanel studentId={studentId} enrollmentId={enrollmentId} />
+                ) : tab === "engagement" ? (
+                  <EngagementPanel studentName={s.name} studentId={studentId} enrollmentId={enrollmentId} />
+                ) : (
+                  <CampaignPanel studentId={studentId} />
+                )}
+              </div>
+            </section>
+          </>
+        )}
+      </QueryState>
     </div>
   );
 }

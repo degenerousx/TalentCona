@@ -190,10 +190,18 @@
   flex: none;
 }
 
-/* The expertise chips (24px) overflow the 20px row and run wider than the column, as in the design. */
-.detail:last-child dd {
-  width: max-content;
-  max-width: calc(200% + 16px);
+/* Expertise takes a full row that grows with its chips, so many skills never cover the links below. */
+.detailWide {
+  width: 100%;
+}
+
+.detailWide dd {
+  align-items: flex-start;
+  height: auto;
+}
+
+.detailWide dd svg {
+  margin-top: 4px;
 }
 
 .chips {

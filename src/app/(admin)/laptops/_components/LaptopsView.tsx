@@ -2,14 +2,14 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { ChevronDown, Pencil, Search, Trash2 } from "lucide-react";
-import { buttonClasses } from "@/components/ui/Button";
-import { Card } from "@/components/ui/Card";
+import { Archive, ChevronDown, Pencil, Search, Trash2 } from "lucide-react";
+import { ButtonLink } from "@/components/ui/Button";
 import { DataTable, type Column } from "@/components/ui/DataTable";
 import { Modal } from "@/components/ui/Modal";
+import { EmptyState, QueryState } from "@/components/ui/States";
 import { cn } from "@/lib/cn";
+import { useArchiveLaptop, useDeleteLaptop, useLaptopList } from "./api";
 import { formatNaira, specChips, type Laptop, type LaptopStatus } from "./data";
-import { useLaptops } from "./LaptopsStore";
 
 type SortKey = "updated" | "brand" | "amount";
 
@@ -21,8 +21,8 @@ const SORT_LABELS: Record<SortKey, string> = {
 
 const statusStyles: Record<LaptopStatus, string> = {
   Published: "bg-green-100 text-green-800",
-  Pending: "bg-yellow-100 text-yellow-800",
   Draft: "bg-gray-100 text-gray-700",
+  Archived: "bg-yellow-100 text-yellow-800",
 };
 
 /** Figma "Button" filters: slate-50 fill, gray-300 border, small chevron. */
@@ -63,16 +63,21 @@ function FilterSelect({
   );
 }
 
+/** Delete is for drafts only; published laptops are archived instead. */
+type Confirm = { laptop: Laptop; action: "delete" | "archive" };
+
 /** Laptop inventory table (Figma 293:29070). */
 export function LaptopsView() {
-  const { laptops, remove } = useLaptops();
+  const list = useLaptopList();
+  const laptops = useMemo(() => list.data ?? [], [list.data]);
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("All");
   const [brand, setBrand] = useState("All");
   const [sort, setSort] = useState<SortKey>("updated");
-  const [deleting, setDeleting] = useState<Laptop | null>(null);
+  const [confirm, setConfirm] = useState<Confirm | null>(null);
 
-  const brandOptions = useMemo(() => [...new Set(laptops.map((l) => l.brand))].sort(), [laptops]);
+  const brandOptions = useMemo(() => [...new Set(laptops.map((l) => l.brand).filter(Boolean))].sort(), [laptops]);
+  const filtered = Boolean(query.trim()) || status !== "All" || brand !== "All";
 
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -150,15 +155,28 @@ export function LaptopsView() {
           >
             <Pencil aria-hidden className="size-4.5" />
           </Link>
-          <button
-            type="button"
-            aria-label={`Delete ${l.brand} ${l.model}`}
-            title="Delete laptop"
-            onClick={() => setDeleting(l)}
-            className="grid size-8.5 place-items-center rounded-lg text-red-600 transition-colors hover:bg-red-50"
-          >
-            <Trash2 aria-hidden className="size-4.5" />
-          </button>
+          {l.status === "Draft" && (
+            <button
+              type="button"
+              aria-label={`Delete ${l.brand} ${l.model}`}
+              title="Delete laptop"
+              onClick={() => setConfirm({ laptop: l, action: "delete" })}
+              className="grid size-8.5 place-items-center rounded-lg text-red-600 transition-colors hover:bg-red-50"
+            >
+              <Trash2 aria-hidden className="size-4.5" />
+            </button>
+          )}
+          {l.status === "Published" && (
+            <button
+              type="button"
+              aria-label={`Archive ${l.brand} ${l.model}`}
+              title="Archive laptop"
+              onClick={() => setConfirm({ laptop: l, action: "archive" })}
+              className="grid size-8.5 place-items-center rounded-lg text-yellow-700 transition-colors hover:bg-yellow-50"
+            >
+              <Archive aria-hidden className="size-4.5" />
+            </button>
+          )}
         </span>
       ),
     },
@@ -187,7 +205,7 @@ export function LaptopsView() {
             prefix="Status"
             value={status}
             onChange={setStatus}
-            options={["All", "Published", "Pending", "Draft"]}
+            options={["All", "Published", "Draft", "Archived"]}
           />
           <FilterSelect
             label="Filter laptops by brand"
@@ -207,62 +225,93 @@ export function LaptopsView() {
         </div>
       </div>
 
-      {visible.length ? (
-        <DataTable caption="Laptop inventory" columns={columns} rows={visible} rowKey={(l) => l.id} />
-      ) : (
-        <Card className="flex min-h-48 flex-col items-center justify-center gap-1 text-center" flat>
-          <Search aria-hidden className="mb-2 size-7 text-muted" />
-          <p className="text-sm leading-5 font-semibold text-gray-900">No laptops found</p>
-          <p className="text-sm leading-5 text-slate-500">
-            {laptops.length ? "Try changing your search or filters." : "Add a laptop to get started."}
-          </p>
-          {!laptops.length && (
-            <Link href="/laptops/new" className={buttonClasses({ size: "md", className: "mt-3 font-semibold" })}>
-              Add Laptop
-            </Link>
-          )}
-        </Card>
-      )}
+      <QueryState
+        query={list}
+        isEmpty={() => visible.length === 0}
+        errorTitle="Couldn't load laptops"
+        empty={
+          filtered ? (
+            <EmptyState icon={Search} title="No laptops found" description="Try changing your search or filters." />
+          ) : (
+            <EmptyState
+              icon={Search}
+              title="No laptops found"
+              description="Add a laptop to get started."
+              action={
+                <ButtonLink href="/laptops/new" size="md" className="font-semibold">
+                  Add Laptop
+                </ButtonLink>
+              }
+            />
+          )
+        }
+      >
+        {() => <DataTable caption="Laptop inventory" columns={columns} rows={visible} rowKey={(l) => l.id} />}
+      </QueryState>
 
-      {deleting && (
-        <Modal
-          open
-          size="sm"
-          title={`Delete ${deleting.brand} ${deleting.model}?`}
-          titleClassName="text-lg leading-7 text-gray-900"
-          subtitle={
-            <p className="mt-1 text-sm leading-5 text-slate-500">
-              This laptop will be removed from the inventory. This action cannot be undone.
-            </p>
-          }
-          onClose={() => setDeleting(null)}
-          footer={
-            <div className="flex justify-end gap-3">
-              <button
-                type="button"
-                onClick={() => setDeleting(null)}
-                className="h-11 rounded-lg border border-gray-300 px-6 text-sm leading-5 font-semibold text-gray-700 hover:bg-gray-50"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  remove(deleting.id);
-                  setDeleting(null);
-                }}
-                className="h-11 rounded-lg bg-danger px-6 text-sm leading-5 font-semibold text-white hover:bg-danger/90"
-              >
-                Delete Laptop
-              </button>
-            </div>
-          }
-        >
-          <p className="text-sm leading-5 text-slate-700">
-            {deleting.deviceName || `${deleting.brand} ${deleting.model}`} · {formatNaira(deleting.amount)}
-          </p>
-        </Modal>
-      )}
+      {confirm && <ConfirmModal {...confirm} onClose={() => setConfirm(null)} />}
     </div>
+  );
+}
+
+function ConfirmModal({ laptop, action, onClose }: Confirm & { onClose: () => void }) {
+  const remove = useDeleteLaptop();
+  const archive = useArchiveLaptop();
+  const mutation = action === "delete" ? remove : archive;
+  const name = `${laptop.brand} ${laptop.model}`;
+
+  return (
+    <Modal
+      open
+      size="sm"
+      title={action === "delete" ? `Delete ${name}?` : `Archive ${name}?`}
+      titleClassName="text-lg leading-7 text-gray-900"
+      subtitle={
+        <p className="mt-1 text-sm leading-5 text-slate-500">
+          {action === "delete"
+            ? "This draft will be removed from the inventory. This action cannot be undone."
+            : "Students will no longer see this laptop. It stays in the inventory as archived."}
+        </p>
+      }
+      onClose={() => !mutation.isPending && onClose()}
+      footer={
+        <div className="flex justify-end gap-3">
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={mutation.isPending}
+            className="h-11 rounded-lg border border-gray-300 px-6 text-sm leading-5 font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-60"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            disabled={mutation.isPending}
+            onClick={() => mutation.mutate(laptop.id, { onSuccess: onClose })}
+            className={cn(
+              "h-11 rounded-lg px-6 text-sm leading-5 font-semibold text-white disabled:opacity-60",
+              action === "delete" ? "bg-danger hover:bg-danger/90" : "bg-primary hover:bg-primary/90",
+            )}
+          >
+            {mutation.isPending
+              ? action === "delete"
+                ? "Deleting…"
+                : "Archiving…"
+              : action === "delete"
+                ? "Delete Laptop"
+                : "Archive Laptop"}
+          </button>
+        </div>
+      }
+    >
+      <p className="text-sm leading-5 text-slate-700">
+        {laptop.deviceName || name} · {formatNaira(laptop.amount)}
+      </p>
+      {mutation.isError && (
+        <p role="alert" className="mt-3 rounded-lg bg-red-50 px-4 py-2 text-sm text-red-700">
+          {mutation.error.message}
+        </p>
+      )}
+    </Modal>
   );
 }

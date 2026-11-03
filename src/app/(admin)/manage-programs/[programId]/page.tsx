@@ -1,23 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
-import { ProgramDetailView } from "../_components/ProgramDetailView";
-import { getProgram, programs } from "../_components/data";
+import { ProgramDetailPage } from "../_components/ProgramPages";
 
 type Props = { params: Promise<{ programId: string }> };
 
-export function generateStaticParams() {
-  return programs.map((p) => ({ programId: p.id }));
-}
-
-export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const program = getProgram((await params).programId);
-  return { title: program ? `${program.name} · Manage Programs` : "Program not found" };
-}
+// The program's name replaces this once it loads (see ProgramPages).
+export const metadata: Metadata = { title: "Program · Manage Programs" };
 
 export default async function ProgramPage({ params }: Props) {
-  const program = getProgram((await params).programId);
-  if (!program) notFound();
+  const { programId } = await params;
 
   return (
     <div className="flex flex-col gap-6">
@@ -28,7 +19,7 @@ export default async function ProgramPage({ params }: Props) {
         <span aria-hidden="true">← </span>Back<span className="sr-only"> to Manage Programs</span>
       </Link>
 
-      <ProgramDetailView program={program} />
+      <ProgramDetailPage programId={programId} />
     </div>
   );
 }

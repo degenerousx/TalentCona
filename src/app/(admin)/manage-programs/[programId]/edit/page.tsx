@@ -1,22 +1,12 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
-import { ProgramWizard } from "../../_components/ProgramWizard";
-import { draftFromProgram, getProgram, programs } from "../../_components/data";
+import { EditProgramPage } from "../../_components/ProgramPages";
 
 type Props = { params: Promise<{ programId: string }> };
 
-export function generateStaticParams() {
-  return programs.map((p) => ({ programId: p.id }));
-}
+// The program's name replaces this once it loads (see ProgramPages).
+export const metadata: Metadata = { title: "Edit Program · Manage Programs" };
 
-export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const program = getProgram((await params).programId);
-  return { title: program ? `Edit ${program.name} · Manage Programs` : "Program not found" };
-}
-
-export default async function EditProgramPage({ params }: Props) {
-  const program = getProgram((await params).programId);
-  if (!program) notFound();
-
-  return <ProgramWizard mode="edit" initial={draftFromProgram(program)} />;
+export default async function EditPage({ params }: Props) {
+  const { programId } = await params;
+  return <EditProgramPage programId={programId} />;
 }

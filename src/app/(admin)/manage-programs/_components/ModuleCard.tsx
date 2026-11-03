@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Link from "next/link";
 import {
   CheckCircle,
@@ -18,30 +18,45 @@ import {
 } from "lucide-react";
 import { Pill } from "@/components/ui/Pill";
 import { ProgressBar } from "@/components/ui/ProgressBar";
+import { describeError } from "@/components/ui/States";
 import { cn } from "@/lib/cn";
+import { openMedia } from "@/lib/media";
+import {
+  deleteModuleItem,
+  isWebUrl,
+  reorderModuleItems,
+  saveLesson,
+  saveMiniProject,
+  saveQuestion,
+  saveResource,
+  useProgramsMutation,
+  type ModuleItemKind,
+} from "./api";
 import type { Lesson, MiniProject, OptionKey, ProgramModule, Question, Resource } from "./data";
-import { IconButton } from "./FormFields";
+import { FormError, IconButton } from "./FormFields";
 import {
   ConfirmDeleteModal,
   LessonModal,
   MiniProjectModal,
   QuestionModal,
   ResourceModal,
+  ScriptModal,
 } from "./ProgramModals";
+import { SortableList } from "./SortableList";
 
 /**
  * One module in "Modules & Content" (Figma 293:20412 / 293:21085): a summary row
- * that expands into Lesson, Script, Resources, Assessment and Mini Projects.
+ * that expands into Lesson, Resources, Assessment and Mini Projects. Scripts
+ * are part of each lesson (its transcript), so there is no Script section.
  */
-
-type ListKey = "lessons" | "scripts" | "resources" | "questions" | "miniProjects";
 
 type Dialog =
   | { kind: "lesson"; item?: Lesson }
-  | { kind: "script" | "resource"; item?: Resource }
+  | { kind: "script"; item: Lesson }
+  | { kind: "resource"; item?: Resource }
   | { kind: "question"; item?: Question }
   | { kind: "mini"; item?: MiniProject }
-  | { kind: "delete"; list: ListKey; id: string; name: string };
+  | { kind: "delete"; list: ModuleItemKind; id: string; name: string };
 
 function Section({
   icon,
@@ -102,6 +117,7 @@ function ItemRow({
   tag,
   meta,
   onView,
+  onViewScript,
   onEdit,
   onDelete,
 }: {
@@ -111,11 +127,13 @@ function ItemRow({
   tag: string;
   meta: string[];
   onView?: () => void;
+  /** Lessons with a script. */
+  onViewScript?: () => void;
   onEdit: () => void;
   onDelete: () => void;
 }) {
   return (
-    <li className="flex items-center gap-3 rounded-lg border border-gray-200 bg-white px-3 py-3">
+    <div className="flex items-center gap-3 rounded-lg border border-gray-200 bg-white px-3 py-3">
       <span aria-hidden className={cn("grid size-[34px] shrink-0 place-items-center rounded-lg", tile)}>
         {icon}
       </span>
@@ -132,6 +150,11 @@ function ItemRow({
             <Eye aria-hidden className="size-3.5" />
           </IconButton>
         )}
+        {onViewScript && (
+          <IconButton label={`View script for ${title}`} onClick={onViewScript}>
+            <FileText aria-hidden className="size-3.5" />
+          </IconButton>
+        )}
         <IconButton label={`Edit ${title}`} onClick={onEdit}>
           <Edit aria-hidden className="size-3.5" />
         </IconButton>
@@ -139,7 +162,7 @@ function ItemRow({
           <Trash2 aria-hidden className="size-3.5" />
         </IconButton>
       </div>
-    </li>
+    </div>
   );
 }
 
@@ -153,7 +176,7 @@ function QuestionCard({
   onDelete: () => void;
 }) {
   return (
-    <li className="flex gap-3 rounded-lg border border-gray-200 bg-white p-3">
+    <div className="flex gap-3 rounded-lg border border-gray-200 bg-white p-3">
       <div className="flex min-w-0 flex-1 flex-col gap-2">
         <p className="text-xs leading-4 text-gray-600">{q.points} points</p>
         <p className="text-sm leading-5 font-medium text-gray-900">{q.question}</p>
@@ -190,7 +213,7 @@ function QuestionCard({
           <Trash2 aria-hidden className="size-3.5" />
         </IconButton>
       </div>
-    </li>
+    </div>
   );
 }
 
@@ -198,14 +221,12 @@ export function ModuleCard({
   module,
   programId,
   defaultOpen = false,
-  onChange,
   onEdit,
   onDelete,
 }: {
   module: ProgramModule;
   programId: string;
   defaultOpen?: boolean;
-  onChange: (module: ProgramModule) => void;
   onEdit: () => void;
   onDelete: () => void;
 }) {
@@ -213,26 +234,45 @@ export function ModuleCard({
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const panelId = `module-panel-${module.id}`;
   const close = () => setDialog(null);
+  const where = { programId, moduleId: module.id };
 
-  /** Insert or replace an item (matched by id) in one of the module's lists. */
-  function upsert<K extends ListKey>(list: K, item: ProgramModule[K][number]) {
-    const items = module[list] as Array<{ id: string }>;
-    const next = items.some((x) => x.id === item.id)
-      ? items.map((x) => (x.id === item.id ? item : x))
-      : [...items, item];
-    onChange({ ...module, [list]: next });
+  const lesson = useProgramsMutation(saveLesson);
+  const resource = useProgramsMutation(saveResource);
+  const question = useProgramsMutation(saveQuestion);
+  const mini = useProgramsMutation(saveMiniProject);
+  const remove = useProgramsMutation(deleteModuleItem);
+  const reorder = useProgramsMutation(reorderModuleItems);
+  const reorderIn = (kind: ModuleItemKind) => (orderedIds: string[]) =>
+    reorder.mutateAsync({ ...where, kind, orderedIds });
+
+  /**
+   * A lesson or resource created by a save whose file upload then failed: the
+   * retry edits it rather than creating a second one. Cleared when the dialog closes.
+   */
+  const created = useRef<string | undefined>(undefined);
+  const onCreated = (id: string) => (created.current = id);
+
+  /** Run a save, then close the dialog. A failure propagates so the dialog shows it. */
+  const saveAndClose = async (run: Promise<unknown>) => {
+    await run;
+    created.current = undefined;
     close();
-  }
-
-  const remove = (list: ListKey, id: string) => {
-    onChange({ ...module, [list]: (module[list] as Array<{ id: string }>).filter((x) => x.id !== id) });
+  };
+  const closeDialog = () => {
+    created.current = undefined;
     close();
   };
 
-  const askDelete = (list: ListKey, id: string, name: string) =>
-    setDialog({ kind: "delete", list, id, name });
+  /** Private files open through a short-lived link; a failure shows on the card. */
+  const [viewError, setViewError] = useState<string | null>(null);
+  const view = (assetId: string) => {
+    setViewError(null);
+    openMedia(assetId).catch((err) => setViewError(`Couldn't open the file: ${describeError(err).message}`));
+  };
 
-  const resourceRow = (list: "scripts" | "resources", r: Resource) => {
+  const askDelete = (list: ModuleItemKind, id: string, name: string) => setDialog({ kind: "delete", list, id, name });
+
+  const resourceRow = (r: Resource) => {
     const { tile, Icon } = resourceTiles[r.kind];
     return (
       <ItemRow
@@ -242,9 +282,15 @@ export function ModuleCard({
         title={r.title}
         tag={r.kind}
         meta={[r.size && `Size: ${r.size}`, r.note].filter(Boolean) as string[]}
-        onView={r.url ? () => window.open(r.url, "_blank", "noopener") : undefined}
-        onEdit={() => setDialog({ kind: list === "scripts" ? "script" : "resource", item: r })}
-        onDelete={() => askDelete(list, r.id, r.title)}
+        onView={
+          r.fileAssetId
+            ? () => view(r.fileAssetId!)
+            : r.url && isWebUrl(r.url)
+              ? () => window.open(r.url, "_blank", "noopener")
+              : undefined
+        }
+        onEdit={() => setDialog({ kind: "resource", item: r })}
+        onDelete={() => askDelete("resources", r.id, r.title)}
       />
     );
   };
@@ -320,6 +366,11 @@ export function ModuleCard({
       {/* Expanded content */}
       {open && (
         <div id={panelId} className="border-t border-gray-200 bg-gray-50">
+          {viewError && (
+            <div className="px-4 pt-4">
+              <FormError message={viewError} />
+            </div>
+          )}
           <Section
             icon={<PlayCircle className="size-[18px]" />}
             title="Lesson"
@@ -327,35 +378,23 @@ export function ModuleCard({
             onAction={() => setDialog({ kind: "lesson" })}
           >
             {module.lessons.length ? (
-              <ul className="flex flex-col gap-2">
-                {module.lessons.map((l) => (
+              <SortableList items={module.lessons} itemLabel={(l) => l.title} onReorder={reorderIn("lessons")}>
+                {(l) => (
                   <ItemRow
-                    key={l.id}
                     tile="bg-purple-100 text-accent"
                     icon={<PlayCircle className="size-[18px]" />}
                     title={l.title}
                     tag="VIDEO"
-                    meta={[`Duration: ${l.duration}`]}
+                    meta={[`Duration: ${l.duration}`, l.script && "Script added"].filter(Boolean) as string[]}
+                    onView={l.videoAssetId ? () => view(l.videoAssetId!) : undefined}
+                    onViewScript={l.scriptLines?.length ? () => setDialog({ kind: "script", item: l }) : undefined}
                     onEdit={() => setDialog({ kind: "lesson", item: l })}
                     onDelete={() => askDelete("lessons", l.id, l.title)}
                   />
-                ))}
-              </ul>
+                )}
+              </SortableList>
             ) : (
               <Empty>No lessons added yet</Empty>
-            )}
-          </Section>
-
-          <Section
-            icon={<Paperclip className="size-[18px]" />}
-            title="Script"
-            action="Add Script"
-            onAction={() => setDialog({ kind: "script" })}
-          >
-            {module.scripts.length ? (
-              <ul className="flex flex-col gap-2">{module.scripts.map((r) => resourceRow("scripts", r))}</ul>
-            ) : (
-              <Empty>No scripts added yet</Empty>
             )}
           </Section>
 
@@ -366,9 +405,9 @@ export function ModuleCard({
             onAction={() => setDialog({ kind: "resource" })}
           >
             {module.resources.length ? (
-              <ul className="flex flex-col gap-2">
-                {module.resources.map((r) => resourceRow("resources", r))}
-              </ul>
+              <SortableList items={module.resources} itemLabel={(r) => r.title} onReorder={reorderIn("resources")}>
+                {resourceRow}
+              </SortableList>
             ) : (
               <Empty>No resources added yet</Empty>
             )}
@@ -392,16 +431,15 @@ export function ModuleCard({
             }
           >
             {module.questions.length ? (
-              <ul className="flex flex-col gap-2">
-                {module.questions.map((q) => (
+              <SortableList items={module.questions} itemLabel={(q) => q.question} onReorder={reorderIn("mcqs")}>
+                {(q) => (
                   <QuestionCard
-                    key={q.id}
                     q={q}
                     onEdit={() => setDialog({ kind: "question", item: q })}
-                    onDelete={() => askDelete("questions", q.id, q.question)}
+                    onDelete={() => askDelete("mcqs", q.id, q.question)}
                   />
-                ))}
-              </ul>
+                )}
+              </SortableList>
             ) : (
               <Empty>No questions added yet</Empty>
             )}
@@ -414,9 +452,13 @@ export function ModuleCard({
             onAction={() => setDialog({ kind: "mini" })}
           >
             {module.miniProjects.length ? (
-              <ul className="flex flex-col gap-2">
-                {module.miniProjects.map((p) => (
-                  <li key={p.id} className="flex gap-3 rounded-lg border border-gray-200 bg-white p-4">
+              <SortableList
+                items={module.miniProjects}
+                itemLabel={(p) => p.title}
+                onReorder={reorderIn("mini-projects")}
+              >
+                {(p) => (
+                  <div className="flex gap-3 rounded-lg border border-gray-200 bg-white p-4">
                     <div className="flex min-w-0 flex-1 flex-col gap-3">
                       <div className="flex flex-col gap-1">
                         <p className="text-base leading-6 font-semibold text-gray-900">{p.title}</p>
@@ -440,14 +482,14 @@ export function ModuleCard({
                       <IconButton
                         label={`Delete ${p.title}`}
                         tone="red"
-                        onClick={() => askDelete("miniProjects", p.id, p.title)}
+                        onClick={() => askDelete("mini-projects", p.id, p.title)}
                       >
                         <Trash2 aria-hidden className="size-3.5" />
                       </IconButton>
                     </div>
-                  </li>
-                ))}
-              </ul>
+                  </div>
+                )}
+              </SortableList>
             ) : (
               <Empty>No mini projects added yet</Empty>
             )}
@@ -456,30 +498,68 @@ export function ModuleCard({
       )}
 
       {dialog?.kind === "lesson" && (
-        <LessonModal initial={dialog.item} onClose={close} onSave={(l) => upsert("lessons", l)} />
-      )}
-      {dialog?.kind === "script" && (
-        <ResourceModal
-          title="Script"
+        <LessonModal
           initial={dialog.item}
-          onClose={close}
-          onSave={(r) => upsert("scripts", r)}
+          onClose={closeDialog}
+          onSave={(l) =>
+            saveAndClose(
+              lesson.mutateAsync({
+                ...where,
+                ...l,
+                id: dialog.item?.id ?? created.current,
+                nextOrder: module.lessons.length + 1,
+                onCreated,
+              }),
+            )
+          }
         />
       )}
+      {dialog?.kind === "script" && <ScriptModal lesson={dialog.item} onClose={close} />}
       {dialog?.kind === "resource" && (
-        <ResourceModal initial={dialog.item} onClose={close} onSave={(r) => upsert("resources", r)} />
+        <ResourceModal
+          initial={dialog.item}
+          onClose={closeDialog}
+          onSave={({ file, ...r }) =>
+            saveAndClose(
+              resource.mutateAsync({
+                ...where,
+                resource: r,
+                file,
+                id: dialog.item?.id ?? created.current,
+                nextOrder: module.resources.length + 1,
+                onCreated,
+              }),
+            )
+          }
+        />
       )}
       {dialog?.kind === "question" && (
-        <QuestionModal initial={dialog.item} onClose={close} onSave={(q) => upsert("questions", q)} />
+        <QuestionModal
+          initial={dialog.item}
+          onClose={close}
+          onSave={(q) =>
+            saveAndClose(
+              question.mutateAsync({ ...where, q, id: dialog.item?.id, nextOrder: module.questions.length + 1 }),
+            )
+          }
+        />
       )}
       {dialog?.kind === "mini" && (
-        <MiniProjectModal initial={dialog.item} onClose={close} onSave={(p) => upsert("miniProjects", p)} />
+        <MiniProjectModal
+          initial={dialog.item}
+          onClose={close}
+          onSave={(p) =>
+            saveAndClose(
+              mini.mutateAsync({ ...where, p, id: dialog.item?.id, nextOrder: module.miniProjects.length + 1 }),
+            )
+          }
+        />
       )}
       {dialog?.kind === "delete" && (
         <ConfirmDeleteModal
           name={dialog.name}
           onClose={close}
-          onConfirm={() => remove(dialog.list, dialog.id)}
+          onConfirm={() => saveAndClose(remove.mutateAsync({ ...where, kind: dialog.list, id: dialog.id }))}
         />
       )}
     </li>

@@ -1,5 +1,11 @@
-import { PAYMENT_METHODS, STUDENT_STATUSES, type Student } from "./students";
+import type { StudentRow } from "../api";
 
+/**
+ * The Students filter drawer. `/students/admin` only filters by search and join
+ * date, so every filter here runs in the browser over the loaded list.
+ * Instructor and Program Advisor filters from the design are left out: the
+ * list doesn't return a student's mentor or advisor.
+ */
 export type StudentFilters = {
   joinFrom: string;
   joinTo: string;
@@ -9,8 +15,6 @@ export type StudentFilters = {
   amountFrom: string;
   amountTo: string;
   laptop: string[];
-  instructors: string[];
-  advisors: string[];
 };
 
 export const EMPTY_FILTERS: StudentFilters = {
@@ -22,54 +26,50 @@ export const EMPTY_FILTERS: StudentFilters = {
   amountFrom: "",
   amountTo: "",
   laptop: [],
-  instructors: [],
-  advisors: [],
 };
 
 export const LAPTOP_OPTIONS = ["Yes", "No"];
 
-const unique = (values: (string | null)[]) => [...new Set(values.filter((v): v is string => Boolean(v)))].sort((a, b) => a.localeCompare(b));
+/** Method shown for students with no payment yet. */
+export const NOT_PAID = "Not paid";
+
+export const methodOf = (s: StudentRow) => s.payment?.method ?? NOT_PAID;
+
+const unique = (values: string[]) => [...new Set(values.filter(Boolean))].sort((a, b) => a.localeCompare(b));
 
 /** Dropdown options, taken from the students so every choice can match someone. */
-export const filterOptions = (students: Student[]) => ({
-  programs: unique(students.flatMap((s) => s.currentPrograms.map((p) => p.title))),
-  statuses: [...STUDENT_STATUSES] as string[],
-  methods: [...PAYMENT_METHODS] as string[],
+export const filterOptions = (students: StudentRow[]) => ({
+  programs: unique(students.flatMap((s) => s.programs.map((p) => p.title))),
+  statuses: unique(students.map((s) => s.status)),
+  methods: unique(students.map(methodOf)),
   laptop: LAPTOP_OPTIONS,
-  instructors: unique(students.map((s) => s.instructor)),
-  advisors: unique(students.map((s) => s.advisor)),
 });
 
 export const activeFilterCount = (f: StudentFilters) =>
-  [
-    f.joinFrom || f.joinTo,
-    f.programs.length,
-    f.statuses.length,
-    f.methods.length,
-    f.amountFrom || f.amountTo,
-    f.laptop.length,
-    f.instructors.length,
-    f.advisors.length,
-  ].filter(Boolean).length;
+  [f.joinFrom || f.joinTo, f.programs.length, f.statuses.length, f.methods.length, f.amountFrom || f.amountTo, f.laptop.length].filter(Boolean)
+    .length;
 
-const day = (iso: string) => new Date(`${iso}T00:00:00`).getTime();
-const matchesAny = (selected: string[], value: string | null) => selected.length === 0 || (value !== null && selected.includes(value));
+const startOfDay = (iso: string) => new Date(`${iso}T00:00:00`).getTime();
+const endOfDay = (iso: string) => new Date(`${iso}T23:59:59.999`).getTime();
+const matchesAny = (selected: string[], value: string) => selected.length === 0 || selected.includes(value);
 
-export function applyFilters(students: Student[], f: StudentFilters) {
+export function applyFilters(students: StudentRow[], f: StudentFilters) {
   const amountFrom = f.amountFrom === "" ? -Infinity : Number(f.amountFrom);
   const amountTo = f.amountTo === "" ? Infinity : Number(f.amountTo);
+  const amountSet = f.amountFrom !== "" || f.amountTo !== "";
 
   return students.filter((s) => {
-    const joined = new Date(s.joined).getTime();
-    if (f.joinFrom && joined < day(f.joinFrom)) return false;
-    if (f.joinTo && joined > day(f.joinTo)) return false;
-    if (f.programs.length && !s.currentPrograms.some((p) => f.programs.includes(p.title))) return false;
+    const joined = s.joinedAt.getTime();
+    if (f.joinFrom && joined < startOfDay(f.joinFrom)) return false;
+    if (f.joinTo && joined > endOfDay(f.joinTo)) return false;
+    if (f.programs.length && !s.programs.some((p) => f.programs.includes(p.title))) return false;
     if (!matchesAny(f.statuses, s.status)) return false;
-    if (!matchesAny(f.methods, s.payment)) return false;
-    if (s.amountPaid < amountFrom || s.amountPaid > amountTo) return false;
-    if (!matchesAny(f.laptop, s.hasLaptop ? "Yes" : "No")) return false;
-    if (!matchesAny(f.instructors, s.instructor)) return false;
-    if (!matchesAny(f.advisors, s.advisor)) return false;
+    if (!matchesAny(f.methods, methodOf(s))) return false;
+    if (amountSet) {
+      const paid = s.payment?.paid?.amount ?? 0;
+      if (paid < amountFrom || paid > amountTo) return false;
+    }
+    if (!matchesAny(f.laptop, s.payment?.laptop ? "Yes" : "No")) return false;
     return true;
   });
 }

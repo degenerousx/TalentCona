@@ -194,8 +194,10 @@ admins can quote it in bug reports.
 
 Rules that go with the pattern:
 
-- **Keep `data.ts`.** Its types become your UI types and its mock data stays as
-  test fixtures. Remove the "no API yet" comments, not the file.
+- **Keep `data.ts` for its types; delete the mock data.** Its types become your
+  UI types. Once your screens read the API, remove the sample records and any
+  helpers only they used (keep small UI constants such as status colours or an
+  empty form). Remove the "no API yet" comments too.
 - **Every list has three states:** loading, error (with retry), empty — via
   `QueryState`. A blank table while loading is a bug.
 - **Mutations:** disable the button while `isPending`, show `error.message` on
@@ -272,6 +274,7 @@ it doesn't.
 - [ ] Tested signed in, after a page reload, and with the network throttled
 - [ ] No secrets, tokens or real personal data in the diff
 - [ ] Actions needing a privilege are wrapped in `<Can>` / `useCan` — and you checked the API returns 403 without it
+- [ ] Mock data removed from `data.ts` (only types and UI constants left)
 - [ ] Only files in your module's folder changed (or the lead agreed)
 - [ ] Module `README.md` updated: which endpoints it uses, anything unfinished
 - [ ] PR targets `Int-Code`, description lists endpoints used and screenshots
