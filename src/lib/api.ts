@@ -17,7 +17,7 @@ type Envelope<T> = {
   success: boolean;
   data: T;
   /** Validation errors (400) send `message` as a list, e.g. ["password must be longer than or equal to 8 characters"]. */
-  error: { code: string; message: string | string[] } | null;
+  error: { code: string; message: string | string[]; details?: unknown } | null;
   meta?: { requestId?: string; timestamp?: string };
 };
 
@@ -30,6 +30,11 @@ export class ApiError extends Error {
     message: string,
     /** Give this to the backend team — it identifies the exact request in their logs. */
     readonly requestId?: string,
+    /**
+     * Extra data some errors carry, e.g. PROGRAM_PUBLISH_BLOCKED:
+     * `{ reasons: ["Cover image is required before publishing", …] }`.
+     */
+    readonly details?: unknown,
   ) {
     super(message);
     this.name = "ApiError";
@@ -85,26 +90,41 @@ async function send<T>(path: string, opts: RequestOptions): Promise<T> {
     });
   } catch (err) {
     if (err instanceof DOMException && err.name === "AbortError") throw err;
-    throw new ApiError(0, "NETWORK", "Couldn't reach the server. Check your connection and try again.");
+    throw new ApiError(0, "NETWORK", NETWORK_MESSAGE);
   }
 
   const json = (await res.json().catch(() => null)) as Envelope<T> | null;
   if (res.ok && json?.success !== false) return (json?.data ?? null) as T;
+  // A 5xx without the backend's envelope came from our own proxy (next.config
+  // rewrites), not the backend: it couldn't reach it (network, Render restarting).
+  // Same as no connection: retryable, and not logged.
+  if (res.status >= 500 && !json?.meta) throw new ApiError(0, "NETWORK", NETWORK_MESSAGE);
 
   const message = json?.error?.message;
+  // Some endpoints send an HTTP reason phrase as the code ("Unauthorized",
+  // "Bad Request") where others send "HTTP_401" for the same case; use the
+  // HTTP_<status> form for both. Specific codes (PROGRAM_PUBLISH_BLOCKED) stay.
+  const rawCode = json?.error?.code;
+  const code = !rawCode || /^[A-Z][a-z]+( [A-Z]?[a-z]+)*$/.test(rawCode) ? `HTTP_${res.status}` : rawCode;
   const error = new ApiError(
     res.status,
-    json?.error?.code ?? `HTTP_${res.status}`,
+    code,
     (Array.isArray(message) ? message.join(". ") : message) || res.statusText || "Request failed",
     json?.meta?.requestId,
+    json?.error?.details,
   );
   // Don't log errors that are part of normal flow: a refresh with no valid
   // cookie (signed out), an expired access token that api() refreshes and
-  // retries, and wrong credentials at login (the form says so). In dev, Next
-  // shows every console.error as an error overlay.
+  // retries, wrong credentials at login (the form says so), and a logout whose
+  // token already expired or was ended by another tab (logout() renews and
+  // retries, and the sign-in page reports a real failure), a wrong MFA code (the
+  // code screens say so), and a bad or expired invite link (the accept page says
+  // so). In dev, Next shows every console.error as an error overlay.
   const expected =
-    (error.status === 401 && (path === "/auth/refresh" || refreshesOn401(path, opts))) ||
-    (path === "/auth/login" && (error.status === 400 || error.status === 401));
+    (error.status === 401 && (path === "/auth/refresh" || path === "/auth/logout" || refreshesOn401(path, opts))) ||
+    (path === "/auth/login" && (error.status === 400 || error.status === 401)) ||
+    (/^\/auth\/admin\/mfa\/(verify|step-up|enrollment\/complete)$/.test(path) && (error.status === 400 || error.status === 401)) ||
+    (path === "/admin-portal/invitations/accept" && (error.status === 400 || error.status === 404));
   if (!expected) {
     console.error(`[api] ${method} ${path} → ${error.status} ${error.code}: ${error.message}`, {
       requestId: error.requestId,
@@ -121,6 +141,8 @@ function refreshesOn401(path: string, opts: RequestOptions) {
 // ---- Refresh ---------------------------------------------------------------
 
 let refreshing: Promise<string | null> | null = null;
+const NETWORK_MESSAGE = "Couldn't reach the server. Check your connection and try again.";
+
 let onSessionExpired: () => void = () => {};
 
 /** Called when a refresh fails mid-session — the app redirects to /sign-in. */
@@ -129,19 +151,36 @@ export function setOnSessionExpired(handler: () => void) {
 }
 
 /**
+ * Tabs share one refresh cookie, and the backend refuses a cookie once it has
+ * been rotated (2026-10-20). Tabs that refresh at the same moment (Chrome
+ * restoring several tabs, two reloads at once) therefore take turns, so each
+ * sends the cookie the one before it left. Tabs never refresh each other — a
+ * background tab only refreshes when it's used. Without Web Locks, refresh directly.
+ */
+async function oneTabAtATime<T>(run: () => Promise<T>): Promise<T> {
+  if (typeof navigator === "undefined" || !navigator.locks) return run();
+  return navigator.locks.request("tc:auth-refresh", run);
+}
+
+/**
  * Get a new access token using the HttpOnly refresh cookie. Concurrent callers
  * share one request, so a burst of 401s triggers a single refresh.
- * Resolves to null when there is no valid refresh cookie.
+ * Resolves to null when the backend refuses the cookie (signed out). Rejects —
+ * keeping the session — when the backend couldn't answer (no network, 5xx, 429):
+ * a connection blip at the 15-minute renewal must not sign the admin out.
  */
 export function refreshAccessToken(): Promise<string | null> {
   const tokenBefore = getAccessToken();
-  refreshing ??= send<{ accessToken: string; admin?: AdminInfo }>("/auth/refresh", { method: "POST", auth: false })
+  refreshing ??= oneTabAtATime(() =>
+    send<{ accessToken: string; admin?: AdminInfo }>("/auth/refresh", { method: "POST", auth: false }),
+  )
     .then(({ accessToken, admin }) => {
       // Refresh returns `admin` too, so privileges survive a reload.
       setAccessToken(accessToken, admin);
       return accessToken;
     })
-    .catch(() => {
+    .catch((err) => {
+      if (!isSignedOutError(err)) throw err;
       // Only clear the token this refresh was meant to replace. If the admin
       // signed in while it was in flight (sign-in page check), keep that session.
       if (getAccessToken() === tokenBefore) clearSession();
@@ -153,12 +192,17 @@ export function refreshAccessToken(): Promise<string | null> {
   return refreshing;
 }
 
+/** The backend refused the refresh cookie (missing, expired, revoked) — as opposed to not answering. */
+const isSignedOutError = (err: unknown) => err instanceof ApiError && err.status >= 400 && err.status < 500 && err.status !== 429;
+
 /** Call a backend endpoint and return the envelope's `data`. Throws ApiError on failure. */
 export async function api<T>(path: string, opts: RequestOptions = {}): Promise<T> {
   try {
     return await send<T>(path, opts);
   } catch (err) {
     if (!refreshesOn401(path, opts) || !(err instanceof ApiError) || err.status !== 401) throw err;
+    // A refresh that couldn't reach the backend rejects here, failing this request
+    // with the network error while the session stays.
     if (!(await refreshAccessToken())) {
       onSessionExpired();
       throw err;

@@ -1,15 +1,27 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { BookOpen, CheckCircle, ChevronDown, Circle, Edit, MoreVertical, Plus, Settings, Trash2, Users } from "lucide-react";
+import { BookOpen, CheckCircle, ChevronDown, Circle, Edit, MoreVertical, Plus, Search, Settings, Trash2, Users } from "lucide-react";
 import { Card } from "@/components/ui/Card";
 import { Button, ButtonLink } from "@/components/ui/Button";
 import { DataTable, type Column } from "@/components/ui/DataTable";
 import { Pill } from "@/components/ui/Pill";
+import { describeError, EmptyState, LoadingState, QueryState } from "@/components/ui/States";
 import { Tabs, TabPanel, type TabItem } from "@/components/ui/Tabs";
 import { cn } from "@/lib/cn";
-import { programs as initialPrograms, schools as initialSchools, type Program, type School } from "./data";
+import {
+  createSchool,
+  deleteProgram,
+  deleteSchool,
+  setSchoolActive,
+  updateSchool,
+  usePrograms,
+  useProgramsMutation,
+  useSchools,
+} from "./api";
+import { programStatusTone, type Program, type School } from "./data";
+import { FormError } from "./FormFields";
 import { ConfirmDeleteModal, SchoolModal } from "./ProgramModals";
 
 type TabId = "schools" | "programs";
@@ -25,7 +37,8 @@ function FilterSelect({
   label: string;
   value: string;
   onChange: (value: string) => void;
-  options: string[];
+  /** Plain strings, or value/label pairs when the value is an id. */
+  options: Array<string | { value: string; label: string }>;
   className?: string;
 }) {
   return (
@@ -36,9 +49,15 @@ function FilterSelect({
         onChange={(e) => onChange(e.target.value)}
         className="h-[41px] w-full appearance-none rounded-[10px] border border-gray-300 bg-white pr-10 pl-3 text-base leading-5 text-slate-500"
       >
-        {options.map((o) => (
-          <option key={o}>{o}</option>
-        ))}
+        {options.map((o) =>
+          typeof o === "string" ? (
+            <option key={o}>{o}</option>
+          ) : (
+            <option key={o.value} value={o.value}>
+              {o.label}
+            </option>
+          ),
+        )}
       </select>
       <ChevronDown
         aria-hidden
@@ -176,35 +195,49 @@ function SchoolCard({
   );
 }
 
+/** "Previous · Page 2 of 3 · Next" under the programs table. */
+function Pager({ page, totalPages, onChange }: { page: number; totalPages: number; onChange: (page: number) => void }) {
+  if (totalPages <= 1) return null;
+  return (
+    <nav aria-label="Programs pages" className="flex items-center justify-end gap-3 border-t border-gray-200 px-6 py-4">
+      <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => onChange(page - 1)}>
+        Previous
+      </Button>
+      <span className="text-sm leading-5 text-slate-700">
+        Page {page} of {totalPages}
+      </span>
+      <Button variant="outline" size="sm" disabled={page >= totalPages} onClick={() => onChange(page + 1)}>
+        Next
+      </Button>
+    </nav>
+  );
+}
+
 export function ProgramsView() {
   const [tab, setTab] = useState<TabId>("schools");
-  // Local copies so create/edit/delete work before there is an API.
-  const [schools, setSchools] = useState(initialSchools);
-  const [programs, setPrograms] = useState(initialPrograms);
   const [schoolType, setSchoolType] = useState("For Individuals");
   const [schoolStatus, setSchoolStatus] = useState("All");
-  const [schoolFilter, setSchoolFilter] = useState("All Schools");
+  /** School id, or "" for all schools. */
+  const [schoolFilter, setSchoolFilter] = useState("");
+  const [page, setPage] = useState(1);
   const [editingSchool, setEditingSchool] = useState<School | "new" | null>(null);
   const [deleting, setDeleting] = useState<{ kind: "school"; item: School } | { kind: "program"; item: Program } | null>(
     null,
   );
 
-  const toggleSchoolStatus = (school: School) =>
-    setSchools((list) =>
-      list.map((s) => (s.id === school.id ? { ...s, status: s.status === "Active" ? "Inactive" : "Active" } : s)),
-    );
+  const schoolsQuery = useSchools();
+  const programsQuery = usePrograms({ schoolId: schoolFilter || undefined, page });
+  const schools = schoolsQuery.data ?? [];
 
-  const visibleSchools = schools.filter(
-    (s) => s.type === schoolType && (schoolStatus === "All" || s.status === schoolStatus),
-  );
-  const visiblePrograms = useMemo(
-    () => (schoolFilter === "All Schools" ? programs : programs.filter((p) => p.school === schoolFilter)),
-    [programs, schoolFilter],
-  );
+  const create = useProgramsMutation(createSchool);
+  const update = useProgramsMutation(updateSchool);
+  const toggle = useProgramsMutation(setSchoolActive);
+  const removeSchool = useProgramsMutation(deleteSchool);
+  const removeProgram = useProgramsMutation(deleteProgram);
 
   const tabs: TabItem<TabId>[] = [
-    { id: "schools", label: "Schools", count: schools.length },
-    { id: "programs", label: "Programs", count: programs.length },
+    { id: "schools", label: "Schools", count: schoolsQuery.data?.length },
+    { id: "programs", label: "Programs", count: programsQuery.data?.total },
   ];
 
   const columns: Column<Program>[] = [
@@ -228,7 +261,7 @@ export function ProgramsView() {
     {
       key: "status",
       header: "Status",
-      render: (p) => <Pill tone={p.status === "Active" ? "green" : "yellow"}>{p.status}</Pill>,
+      render: (p) => <Pill tone={programStatusTone[p.status]}>{p.status}</Pill>,
     },
     {
       key: "actions",
@@ -251,12 +284,14 @@ export function ProgramsView() {
           >
             <Edit aria-hidden className="size-[18px]" />
           </Link>
+          {/* The API only deletes drafts; published or archived programs stay. */}
           <button
             type="button"
             aria-label={`Delete ${p.name}`}
-            title="Delete"
+            title={p.status === "Draft" ? "Delete" : "Only draft programs can be deleted"}
+            disabled={p.status !== "Draft"}
             onClick={() => setDeleting({ kind: "program", item: p })}
-            className="grid size-8 place-items-center rounded-lg text-red-600 hover:bg-red-50"
+            className="grid size-8 place-items-center rounded-lg text-red-600 hover:bg-red-50 disabled:cursor-not-allowed disabled:text-gray-300 disabled:hover:bg-transparent"
           >
             <Trash2 aria-hidden className="size-[18px]" />
           </button>
@@ -300,21 +335,38 @@ export function ProgramsView() {
               </Button>
             </div>
           </div>
-          {visibleSchools.length ? (
-            <ul className="flex flex-col gap-3 p-5">
-              {visibleSchools.map((s) => (
-                <SchoolCard
-                  key={s.id}
-                  school={s}
-                  onEdit={() => setEditingSchool(s)}
-                  onToggleStatus={() => toggleSchoolStatus(s)}
-                  onDelete={() => setDeleting({ kind: "school", item: s })}
-                />
-              ))}
-            </ul>
-          ) : (
-            <p className="p-10 text-center text-sm leading-5 text-slate-500">No schools match these filters.</p>
-          )}
+          <div className="flex flex-col gap-3 p-5">
+            {toggle.error && (
+              <FormError message={`Couldn't change the school's status: ${describeError(toggle.error).message}`} />
+            )}
+            <QueryState query={schoolsQuery} loading={<LoadingState rows={4} />} errorTitle="Couldn't load schools">
+              {(all) => {
+                const visible = all.filter(
+                  (s) => s.type === schoolType && (schoolStatus === "All" || s.status === schoolStatus),
+                );
+                if (visible.length) {
+                  return (
+                    <ul className="flex flex-col gap-3">
+                      {visible.map((s) => (
+                        <SchoolCard
+                          key={s.id}
+                          school={s}
+                          onEdit={() => setEditingSchool(s)}
+                          onToggleStatus={() => toggle.mutate({ id: s.id, active: s.status !== "Active" })}
+                          onDelete={() => setDeleting({ kind: "school", item: s })}
+                        />
+                      ))}
+                    </ul>
+                  );
+                }
+                return all.length ? (
+                  <EmptyState icon={Search} title="No schools match these filters" description="Try another type or status." />
+                ) : (
+                  <EmptyState title="No schools yet" description="Create a school to group programs by discipline." />
+                );
+              }}
+            </QueryState>
+          </div>
         </TabPanel>
       ) : (
         <TabPanel idBase="manage-programs" id="programs">
@@ -327,8 +379,11 @@ export function ProgramsView() {
               <FilterSelect
                 label="Filter programs by school"
                 value={schoolFilter}
-                onChange={setSchoolFilter}
-                options={["All Schools", ...schools.map((s) => s.name)]}
+                onChange={(id) => {
+                  setSchoolFilter(id);
+                  setPage(1);
+                }}
+                options={[{ value: "", label: "All Schools" }, ...schools.map((s) => ({ value: s.id, label: s.name }))]}
                 className="min-w-[180px]"
               />
               <ButtonLink
@@ -341,13 +396,29 @@ export function ProgramsView() {
               </ButtonLink>
             </div>
           </div>
-          {visiblePrograms.length ? (
-            <div className="[&>div]:rounded-none [&>div]:border-x-0 [&>div]:border-b-0">
-              <DataTable caption="All programs" columns={columns} rows={visiblePrograms} rowKey={(p) => p.id} />
-            </div>
-          ) : (
-            <p className="p-10 text-center text-sm leading-5 text-slate-500">No programs in this school yet.</p>
-          )}
+          <QueryState
+            query={programsQuery}
+            isEmpty={(d) => d.items.length === 0}
+            errorTitle="Couldn't load programs"
+            empty={
+              <div className="px-5 pb-5">
+                {schoolFilter ? (
+                  <EmptyState icon={Search} title="No programs in this school yet" />
+                ) : (
+                  <EmptyState title="No programs yet" description="Create a program to get started." />
+                )}
+              </div>
+            }
+          >
+            {(data) => (
+              <>
+                <div className="[&>div]:rounded-none [&>div]:border-x-0 [&>div]:border-b-0">
+                  <DataTable caption="All programs" columns={columns} rows={data.items} rowKey={(p) => p.id} />
+                </div>
+                <Pager page={page} totalPages={data.totalPages} onChange={setPage} />
+              </>
+            )}
+          </QueryState>
         </TabPanel>
       )}
 
@@ -355,8 +426,10 @@ export function ProgramsView() {
         <SchoolModal
           initial={editingSchool === "new" ? undefined : editingSchool}
           onClose={() => setEditingSchool(null)}
-          onSave={(s) => {
-            setSchools((list) => (list.some((x) => x.id === s.id) ? list.map((x) => (x.id === s.id ? s : x)) : [...list, s]));
+          onSave={async (s) => {
+            if (editingSchool === "new") await create.mutateAsync(s);
+            else await update.mutateAsync({ id: editingSchool.id, ...s });
+            // Switch to the saved school's type, so it's visible after saving.
             setSchoolType(s.type);
             setEditingSchool(null);
           }}
@@ -366,9 +439,9 @@ export function ProgramsView() {
         <ConfirmDeleteModal
           name={deleting.item.name}
           onClose={() => setDeleting(null)}
-          onConfirm={() => {
-            if (deleting.kind === "school") setSchools((l) => l.filter((x) => x.id !== deleting.item.id));
-            else setPrograms((l) => l.filter((x) => x.id !== deleting.item.id));
+          onConfirm={async () => {
+            if (deleting.kind === "school") await removeSchool.mutateAsync(deleting.item.id);
+            else await removeProgram.mutateAsync(deleting.item.id);
             setDeleting(null);
           }}
         />

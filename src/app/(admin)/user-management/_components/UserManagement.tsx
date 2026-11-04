@@ -5,47 +5,50 @@ import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { useHashTab } from "@/lib/useHashTab";
 import { FunnelIcon, LaptopIcon, SearchIcon } from "@/components/icons";
-import { STUDENTS, type PaymentMethod } from "./data/students";
+import { EmptyState, QueryState } from "@/components/ui/States";
+import { formatMoney, useStudents, type StudentRow } from "./api";
+import { formatDate } from "./data/students";
 import FilterPanel from "./shared/FilterPanel";
 import MentorsPanel from "./mentors/MentorsPanel";
 import PartnersPanel from "./partners/PartnersPanel";
-import { EMPTY_FILTERS, activeFilterCount, applyFilters, filterOptions, type StudentFilters } from "./data/studentFilters";
+import ReportsPanel from "./reports/ReportsPanel";
+import { EMPTY_FILTERS, activeFilterCount, applyFilters, filterOptions, methodOf, type StudentFilters } from "./data/studentFilters";
 import styles from "./UserManagement.module.css";
 
-const TABS = ["students", "mentors", "partners"] as const;
+const TABS = ["students", "mentors", "partners", "reports"] as const;
 
-const PAYMENT_CLASS: Record<PaymentMethod, string> = {
+/** Payment methods seen so far are "Direct"; Loan and Fundraising follow the design's colours. */
+const PAYMENT_CLASS: Record<string, string> = {
   Direct: styles.pillGreen,
   Loan: styles.pillOrange,
   Fundraising: styles.pillBlue,
+  Funding: styles.pillBlue,
 };
 
-function Person({ name }: { name: string | null }) {
-  return name ? <span className={styles.person}>{name}</span> : <span className={styles.unassigned}>Unassigned</span>;
-}
+const STATUS_CLASS: Record<string, string> = {
+  Active: styles.pillGreen,
+  Suspended: styles.pillOrange,
+};
 
-const FILTER_OPTIONS = filterOptions(STUDENTS);
-
-function StudentsTable({ query, filters }: { query: string; filters: StudentFilters }) {
+function StudentsTable({ students, query, filters }: { students: StudentRow[]; query: string; filters: StudentFilters }) {
   const router = useRouter();
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const filtered = applyFilters(STUDENTS, filters);
+    const filtered = applyFilters(students, filters);
     if (!q) return filtered;
-    return filtered.filter((s) => [s.name, s.email, s.program].some((v) => v.toLowerCase().includes(q)));
-  }, [query, filters]);
+    return filtered.filter((s) => [s.name, s.email, ...s.programs.map((p) => p.title)].some((v) => v.toLowerCase().includes(q)));
+  }, [students, query, filters]);
 
   return (
     <div className={styles.tableWrap}>
       <table className={styles.table}>
         <colgroup>
-          <col style={{ width: 167 }} />
-          <col style={{ width: 140 }} />
-          <col style={{ width: 153 }} />
-          <col style={{ width: 91.71 }} />
+          <col style={{ width: 230 }} />
+          <col style={{ width: 150 }} />
+          <col style={{ width: 165 }} />
+          <col style={{ width: 110 }} />
           <col />
-          <col style={{ width: 128 }} />
-          <col style={{ width: 117 }} />
+          <col style={{ width: 120 }} />
           <col />
           <col />
         </colgroup>
@@ -56,42 +59,46 @@ function StudentsTable({ query, filters }: { query: string; filters: StudentFilt
             <th>Method of Payment</th>
             <th>Amount Paid</th>
             <th className={styles.thLaptop}>Laptop</th>
-            <th className={styles.thShift}>Instructor</th>
-            <th className={styles.thAdvisor}>Program Advisor</th>
+            <th className={styles.thShift}>Joined</th>
             <th className={styles.thShift}>Status</th>
             <th className={styles.thActions}>Actions</th>
           </tr>
         </thead>
         <tbody>
-          {rows.map((s) => (
+          {rows.map((s) => {
+            const method = methodOf(s);
+            return (
             <tr key={s.id} className={styles.row} onClick={() => router.push(`/user-management/${s.id}`)}>
-              <td>
-                <Link href={`/user-management/${s.id}`} className={styles.name} onClick={(e) => e.stopPropagation()}>
+              <td className={styles.tdStudent}>
+                <Link href={`/user-management/${s.id}`} className={styles.name} title={s.name} onClick={(e) => e.stopPropagation()}>
                   {s.name}
                 </Link>
-                <span className={styles.email}>{s.email}</span>
-              </td>
-              <td className={styles.tdProgram}>
-                <span className={styles.program}>{s.program}</span>
-              </td>
-              <td>
-                <span className={`${styles.pill} ${PAYMENT_CLASS[s.payment]}`}>{s.payment}</span>
-              </td>
-              <td className={styles.amount}>${s.amountPaid}</td>
-              <td>
-                <span className={`${styles.pill} ${styles.pillLaptop} ${s.hasLaptop ? styles.pillGreen : styles.pillGray}`}>
-                  <LaptopIcon />
-                  {s.hasLaptop ? "Yes" : "No"}
+                <span className={styles.email} title={s.email}>
+                  {s.email}
                 </span>
               </td>
-              <td>
-                <Person name={s.instructor} />
+              <td className={styles.tdProgram}>
+                {s.programs.length ? (
+                  <span className={styles.program}>{s.programs.map((p) => p.title).join(" & ")}</span>
+                ) : (
+                  <span className={styles.email}>Not enrolled</span>
+                )}
               </td>
               <td>
-                <Person name={s.advisor} />
+                <span className={`${styles.pill} ${PAYMENT_CLASS[method] ?? styles.pillGray}`} title={s.payment?.plan ? `${method} · ${s.payment.plan}` : undefined}>
+                  {method}
+                </span>
               </td>
+              <td className={styles.amount}>{s.payment?.paid ? formatMoney(s.payment.paid) : "—"}</td>
               <td>
-                <span className={`${styles.pill} ${s.status === "Active" ? styles.pillGreen : styles.pillGray}`}>{s.status}</span>
+                <span className={`${styles.pill} ${styles.pillLaptop} ${s.payment?.laptop ? styles.pillGreen : styles.pillGray}`}>
+                  <LaptopIcon />
+                  {s.payment?.laptop ? "Yes" : "No"}
+                </span>
+              </td>
+              <td className={styles.joined}>{formatDate(s.joinedAt)}</td>
+              <td>
+                <span className={`${styles.pill} ${STATUS_CLASS[s.status] ?? styles.pillGray}`}>{s.status}</span>
               </td>
               <td>
                 <Link href={`/user-management/${s.id}`} className={styles.manage} onClick={(e) => e.stopPropagation()}>
@@ -99,10 +106,11 @@ function StudentsTable({ query, filters }: { query: string; filters: StudentFilt
                 </Link>
               </td>
             </tr>
-          ))}
+            );
+          })}
           {rows.length === 0 && (
             <tr>
-              <td colSpan={9} className={styles.empty}>
+              <td colSpan={8} className={styles.empty}>
                 {query.trim() ? <>No students match “{query}”.</> : "No students match the selected filters."}
               </td>
             </tr>
@@ -119,12 +127,14 @@ export default function UserManagement() {
   const [filters, setFilters] = useState<StudentFilters>(EMPTY_FILTERS);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const filterCount = activeFilterCount(filters);
+  const students = useStudents();
+  const options = useMemo(() => filterOptions(students.data ?? []), [students.data]);
 
   return (
     <div className={styles.page}>
       <header className={styles.header}>
         <h1 className={styles.title}>User Management</h1>
-        <p className={styles.subtitle}>Manage students, mentors, and partners</p>
+        <p className={styles.subtitle}>Manage students, mentors, partners and mentorship reports</p>
       </header>
 
       <section className={styles.card}>
@@ -148,7 +158,7 @@ export default function UserManagement() {
           ))}
         </div>
 
-        {tab !== "mentors" && (
+        {(tab === "students" || tab === "partners") && (
           <div className={styles.toolbar}>
             <label className={styles.search}>
               <span className={styles.searchIcon}>
@@ -181,9 +191,18 @@ export default function UserManagement() {
 
         <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
           {tab === "students" ? (
-            <StudentsTable query={query} filters={filters} />
+            <QueryState
+              query={students}
+              errorTitle="Couldn't load students"
+              isEmpty={(d) => d.length === 0}
+              empty={<EmptyState title="No students yet" description="Students appear here once they sign up." />}
+            >
+              {(all) => <StudentsTable students={all} query={query} filters={filters} />}
+            </QueryState>
           ) : tab === "mentors" ? (
             <MentorsPanel />
+          ) : tab === "reports" ? (
+            <ReportsPanel />
           ) : (
             <PartnersPanel query={query} />
           )}
@@ -193,7 +212,7 @@ export default function UserManagement() {
       {filtersOpen && (
         <FilterPanel
           initial={filters}
-          options={FILTER_OPTIONS}
+          options={options}
           onClose={() => setFiltersOpen(false)}
           onApply={(f) => {
             setFilters(f);

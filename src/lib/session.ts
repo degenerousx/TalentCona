@@ -21,6 +21,9 @@ export type TokenClaims = {
 export type AdminInfo = {
   isSuperAdmin: boolean;
   privileges: string[];
+  /** Has set up an authenticator app. Absent if the response didn't say. */
+  mfaEnabled?: boolean;
+  mfaEnrolledAt?: string | null;
 };
 
 export type Session = {

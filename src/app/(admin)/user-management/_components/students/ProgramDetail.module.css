@@ -68,9 +68,6 @@
 .tab_engagement {
   width: 99.54px;
 }
-.tab_loan {
-  width: 71.49px;
-}
 .tab_campaign {
   width: 99.54px;
 }
@@ -341,6 +338,47 @@
   font-size: 14px;
   line-height: 20px;
   color: #364153;
+}
+
+/* Initials in place of the design's photos (the API sends names only). */
+.photoInitials {
+  color: #364153;
+}
+
+.noActivity {
+  margin: 0;
+  padding: 16px;
+  font-size: 14px;
+  line-height: 20px;
+  color: #4a5565;
+  background: #f9fafb;
+  border-radius: 8px;
+}
+
+.more {
+  align-self: center;
+  padding: 8px 16px;
+  font-weight: 500;
+  font-size: 14px;
+  line-height: 20px;
+  color: #364153;
+  background: #ffffff;
+  border: 1px solid #d1d5dc;
+  border-radius: 8px;
+}
+
+.more:hover:not(:disabled) {
+  background: #f9fafb;
+}
+
+.more:disabled {
+  opacity: 0.6;
+}
+
+.moreError {
+  margin: 0;
+  font-size: 14px;
+  color: #c10007;
 }
 
 /* ---------- Responsive ---------- */

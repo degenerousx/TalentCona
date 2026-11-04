@@ -1,6 +1,6 @@
 import Image from "next/image";
 import { Icon } from "./AppIcon";
-import { AdminAvatar } from "./CurrentAdmin";
+import { ProfileButton } from "./ProfileButton";
 
 export default function Header() {
   return (
@@ -10,7 +10,7 @@ export default function Header() {
         <button type="button" aria-label="Notifications" className="text-slate-900">
           <Icon icon="mdi:bell-outline" className="size-6" />
         </button>
-        <AdminAvatar />
+        <ProfileButton />
       </div>
     </header>
   );

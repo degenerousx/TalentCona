@@ -1,6 +1,7 @@
 /**
- * Talent Corner content, as shown in the Figma frames.
- * Replace with API calls once the backend is available.
+ * Talent Corner UI types and date helpers. Talent requests come from the API
+ * (./api.ts); talent profiles have no admin endpoint yet, so the Talent types
+ * only serve TalentCard / TalentProfileModal, kept for when one exists.
  */
 
 export type TalentStatus = "available" | "hired";
@@ -55,133 +56,8 @@ export type TalentRequest = {
   roles: RoleRequirement[];
 };
 
-export const talents: Talent[] = [
-  {
-    id: "sarah-johnson",
-    name: "Sarah Johnson",
-    initials: "SJ",
-    program: "Frontend Engineering",
-    cohort: "Jan 2026",
-    location: "Lagos, Nigeria",
-    status: "hired",
-    grade: 92,
-    skills: ["React", "TypeScript", "Tailwind CSS", "Node.js"],
-    certifications: ["React Developer Certificate", "AWS Cloud Practitioner"],
-    email: "sarah.j@student.angt.hub",
-    phone: "+234 801 234 5678",
-    links: [
-      { label: "Portfolio", url: "https://sarahjohnson.dev" },
-      { label: "GitHub", url: "https://github.com/sarahjohnson" },
-      { label: "LinkedIn", url: "https://linkedin.com/in/sarahjohnson" },
-    ],
-    projectsCompleted: 6,
-    job: { company: "TechCorp Solutions", role: "Frontend Engineering", date: "Jan 2026" },
-  },
-  {
-    id: "michael-chen",
-    name: "Michael Chen",
-    initials: "MC",
-    program: "Data Science",
-    cohort: "Oct 2025",
-    location: "Abuja, Nigeria",
-    status: "available",
-    grade: 88,
-    skills: ["Python", "Machine Learning", "SQL", "TensorFlow"],
-    certifications: ["Google Data Analytics Professional"],
-    email: "michael.c@student.angt.hub",
-    phone: "+234 802 345 6789",
-    links: [
-      { label: "Portfolio", url: "https://michaelchen.data" },
-      { label: "GitHub", url: "https://github.com/michaelchen" },
-      { label: "LinkedIn", url: "https://linkedin.com/in/michaelchen" },
-    ],
-    projectsCompleted: 5,
-  },
-  {
-    id: "emily-rodriguez",
-    name: "Emily Rodriguez",
-    initials: "ER",
-    program: "Data Science",
-    cohort: "Oct 2025",
-    location: "Port Harcourt, Nigeria",
-    status: "available",
-    grade: 95,
-    skills: ["Vue.js", "JavaScript", "CSS", "Firebase"],
-    certifications: ["Vue.js Developer", "UX Design Certificate"],
-    email: "emily.r@student.angt.hub",
-    phone: "+234 803 456 7890",
-    links: [
-      { label: "Portfolio", url: "https://emilyrodriguez.dev" },
-      { label: "GitHub", url: "https://github.com/emilyrodriguez" },
-      { label: "LinkedIn", url: "https://linkedin.com/in/emilyrodriguez" },
-    ],
-    projectsCompleted: 7,
-  },
-];
-
-export const talentRequests: TalentRequest[] = [
-  {
-    id: "techcorp-solutions",
-    code: "#TR-0001",
-    company: "TechCorp Solutions",
-    contact: "Adewale Ogunleye",
-    email: "adewale@techcorp.com",
-    phone: "+234 901 234 5678",
-    location: "Lagos, Nigeria",
-    website: "https://techcorp.ng",
-    requestedOn: "2026-04-15",
-    deadline: "2026-05-30",
-    employmentType: "Full-time",
-    description:
-      "We are expanding our engineering team and need talented developers to work on our new fintech platform.",
-    status: "pending",
-    roles: [
-      {
-        title: "Frontend Developer",
-        level: "Mid Level",
-        employment: "Full Time",
-        positions: 3,
-        requiredSkills: ["React", "TypeScript", "Tailwind CSS", "Next.js"],
-        niceToHaveSkills: ["React", "TypeScript", "Tailwind CSS", "Next.js"],
-      },
-      {
-        title: "Backend Developer",
-        level: "Senior Level",
-        employment: "Full Time",
-        positions: 2,
-        requiredSkills: ["Node.js", "Python", "PostgreSQL", "Docker"],
-        niceToHaveSkills: ["Node.js", "Python", "PostgreSQL", "Docker"],
-      },
-    ],
-  },
-  {
-    id: "designhub-studio",
-    code: "#TR-0002",
-    company: "DesignHub Studio",
-    contact: "Michael Eze",
-    email: "michael@designhub.africa",
-    phone: "+234 903 456 7890",
-    location: "Port Harcourt, Nigeria",
-    requestedOn: "2026-04-01",
-    deadline: "2026-04-25",
-    employmentType: "Contract",
-    description: "6-month contract to redesign our flagship mobile banking application.",
-    status: "fulfilled",
-    roles: [
-      {
-        title: "UI/UX Designer",
-        level: "Mid Level",
-        employment: "Contract",
-        positions: 2,
-        requiredSkills: ["Figma", "Adobe XD", "Prototyping", "User Research"],
-        niceToHaveSkills: [],
-      },
-    ],
-  },
-];
-
 const fmt = (iso: string, month: "short" | "long") =>
-  new Date(`${iso}T00:00:00`).toLocaleDateString("en-US", { month, day: "numeric", year: "numeric" });
+  new Date(`${iso.slice(0, 10)}T00:00:00`).toLocaleDateString("en-US", { month, day: "numeric", year: "numeric" });
 
 /** "Apr 15, 2026" (cards) */
 export const shortDate = (iso: string) => fmt(iso, "short");

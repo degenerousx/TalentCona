@@ -1,29 +1,39 @@
+"use client";
+
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
-import type { Admin, AdminForm, Invitation, Page, ProgramOption, Role } from "./data";
+import type { AdminDraft, Invitation, PrivilegeOption, ProgramOption, ProgramRef, TeamMember } from "./data";
 
 /**
- * Admin Management ↔ backend. Shapes copied from the Postman examples
- * (Admin App → Admin Management). Components import only the hooks below.
+ * Admin Management ↔ backend. Endpoints: Postman "Admin App / Admin Management"
+ * (all need MANAGE_ADMINS or super admin, except accepting an invite).
  */
 
-// ---- Backend shapes ---------------------------------------------------------
+// ---- Backend shapes (from Postman examples) ---------------------------------
 
-type ApiPage<T> = { items: T[]; page: number; pageSize: number; total: number; totalPages?: number };
+type Page<T> = { items: T[]; page: number; pageSize: number; total: number; totalPages: number };
 
-type ApiCatalog = {
-  privileges: { privilege: string; label: string; group: string; description?: string }[];
-};
+type ApiCatalogEntry = { privilege: string; label: string; group: string; description?: string | null };
 
 /**
- * A program attached to a member or invitation. Every Postman example has an
- * empty list, so the item shape isn't documented — accept the likely forms.
+ * Staging returns `{ id, title }` per program (2026-10-23; the Postman examples
+ * only show `[]`). The other shapes are accepted in case invitations differ.
  */
-type ApiProgramRef = {
-  id?: string;
-  programId?: string;
-  title?: string;
-  program?: { id: string; title?: string };
+type ApiProgramLink =
+  | string
+  | { id?: string; programId?: string; title?: string; name?: string; program?: { id: string; title?: string; name?: string } };
+
+type ApiMember = {
+  id: string;
+  email: string;
+  fullName: string | null;
+  status: string;
+  lastLoginAt: string | null;
+  isSuperAdmin: boolean;
+  privileges: string[];
+  isProgramAdvisor: boolean;
+  programs?: ApiProgramLink[];
+  mfaEnabled?: boolean;
 };
 
 type ApiInvitation = {
@@ -32,207 +42,177 @@ type ApiInvitation = {
   fullName: string | null;
   status: string;
   expiresAt: string;
-  isProgramAdvisor: boolean;
   isExpired?: boolean;
-  privileges: { privilege: string }[];
-  programs: ApiProgramRef[];
-};
-
-type ApiMember = {
-  id: string;
-  email: string;
-  fullName: string | null;
-  status: "Active" | "Inactive" | string;
-  lastLoginAt: string | null;
-  isSuperAdmin: boolean;
-  privileges: string[];
   isProgramAdvisor: boolean;
-  programs: ApiProgramRef[];
+  invitedBy?: { fullName: string | null; email: string } | null;
+  /** Join rows: `{ privilege: "MANAGE_USERS", … }`. */
+  privileges: Array<{ privilege: string } | string>;
+  programs?: ApiProgramLink[];
 };
 
 type ApiProgram = { id: string; title: string; school?: { name: string } | null };
 
-// ---- Mapping ----------------------------------------------------------------
+// ---- Mapping -------------------------------------------------------------------
 
-/** Lists have no pagination UI; the backend's page size tops out at 100. */
-const PAGE_SIZE = 100;
-
-function programOf(ref: ApiProgramRef) {
-  const id = ref.program?.id ?? ref.programId ?? ref.id ?? "";
-  return { id, title: ref.program?.title ?? ref.title ?? "" };
+function toProgramRef(p: ApiProgramLink): ProgramRef | null {
+  if (typeof p === "string") return { id: p, title: "" };
+  const id = p.program?.id ?? p.programId ?? p.id;
+  if (!id) return null;
+  return { id, title: p.program?.title ?? p.program?.name ?? p.title ?? p.name ?? "" };
 }
 
-function pad(n: number) {
-  return String(n).padStart(2, "0");
-}
+const toProgramRefs = (programs: ApiProgramLink[] = []) =>
+  programs.map(toProgramRef).filter((p): p is ProgramRef => p !== null);
 
-/** "2024-02-16 08:30" in the viewer's time zone, like the design. */
-function formatLogin(iso: string | null) {
-  if (!iso) return "Never";
-  const d = new Date(iso);
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
+const toMember = (m: ApiMember): TeamMember => ({
+  id: m.id,
+  name: m.fullName?.trim() || m.email,
+  email: m.email,
+  // Deactivate answers "Inactive"; anything other than Active counts as not active.
+  status: m.status === "Active" ? "Active" : "Inactive",
+  lastLogin: m.lastLoginAt ? new Date(m.lastLoginAt) : null,
+  isSuperAdmin: m.isSuperAdmin,
+  privileges: m.privileges ?? [],
+  isProgramAdvisor: m.isProgramAdvisor,
+  programs: toProgramRefs(m.programs),
+  mfaEnabled: m.mfaEnabled ?? false,
+});
 
-/** Time left on an invitation: "18 hours", "6 days", or "Expired". */
-function timeLeft(iso: string, expired: boolean) {
-  const ms = new Date(iso).getTime() - Date.now();
-  if (expired || ms <= 0) return "Expired";
-  const hours = Math.ceil(ms / 3_600_000);
-  if (hours < 48) return `${hours} ${hours === 1 ? "hour" : "hours"}`;
-  return `${Math.floor(hours / 24)} days`;
-}
-
-function toInvitation(i: ApiInvitation): Invitation {
-  const expired = i.isExpired ?? i.status === "Expired";
+const toInvitation = (i: ApiInvitation): Invitation => {
+  const expiresAt = new Date(i.expiresAt);
   return {
     id: i.id,
-    name: i.fullName || i.email,
+    name: i.fullName?.trim() || i.email,
     email: i.email,
-    roles: i.privileges.map((p) => p.privilege),
-    status: expired ? "Expired" : "Pending",
-    expires: timeLeft(i.expiresAt, expired),
+    expiresAt,
+    isExpired: i.isExpired ?? expiresAt.getTime() <= Date.now(),
+    privileges: i.privileges.map((p) => (typeof p === "string" ? p : p.privilege)),
+    isProgramAdvisor: i.isProgramAdvisor,
+    programs: toProgramRefs(i.programs),
+    invitedBy: i.invitedBy?.fullName ?? i.invitedBy?.email ?? null,
   };
-}
-
-function toAdmin(m: ApiMember): Admin {
-  const programs = m.programs.map(programOf);
-  const titles = programs.map((p) => p.title).filter(Boolean);
-  return {
-    id: m.id,
-    name: m.fullName || m.email,
-    email: m.email,
-    isSuperAdmin: m.isSuperAdmin,
-    roles: m.privileges,
-    status: m.status === "Active" ? "Active" : "Inactive",
-    advisor: m.isProgramAdvisor ? "Yes" : "No",
-    programIds: programs.map((p) => p.id).filter(Boolean),
-    programs: titles.length ? titles.join(", ") : "-",
-    lastLogin: formatLogin(m.lastLoginAt),
-  };
-}
-
-// ---- Queries ----------------------------------------------------------------
-
-const keys = {
-  roles: ["admin-management", "roles"] as const,
-  invitations: ["admin-management", "invitations"] as const,
-  members: ["admin-management", "members"] as const,
-  programs: ["admin-management", "programs"] as const,
 };
 
-/** Roles = the privileges an admin can be granted (Postman "Catalog"). */
-export function useRoles() {
-  return useQuery({
-    queryKey: keys.roles,
-    queryFn: async (): Promise<Role[]> => (await api<ApiCatalog>("/admin-portal/team/catalog")).privileges,
-    staleTime: Infinity,
-  });
+/** Stored admin emails are lowercase, and login is case-sensitive (see CLAUDE.md). */
+const normaliseEmail = (email: string) => email.trim().toLowerCase();
+
+// ---- Queries -------------------------------------------------------------------
+
+/** Every Admin Management query key starts with this — mutations refresh them all. */
+const ROOT = "admin-management";
+
+/** Rows per page on screen. The lists are paged and filtered in the browser. */
+export const PAGE_SIZE = 20;
+
+/**
+ * Every page of a list. The admin lists accept only `page` and `pageSize` —
+ * `status`, `search` and `sortBy` are rejected (staging, 2026-10-23) — so the
+ * screen loads the whole team (a handful of people) and filters it itself.
+ */
+async function fetchAll<T>(path: string): Promise<T[]> {
+  const items: T[] = [];
+  for (let page = 1; ; page++) {
+    const res = await api<Page<T>>(path, { query: { page, pageSize: 100 } });
+    items.push(...res.items);
+    if (res.items.length === 0 || items.length >= res.total) return items;
+  }
 }
 
-export function usePendingInvitations() {
+export function usePrivilegeCatalog() {
   return useQuery({
-    queryKey: keys.invitations,
-    queryFn: async (): Promise<Page<Invitation>> => {
-      const res = await api<ApiPage<ApiInvitation>>("/admin-portal/team/invitations/pending", {
-        query: { page: 1, pageSize: PAGE_SIZE },
-      });
-      return { items: res.items.map(toInvitation), total: res.total };
+    queryKey: [ROOT, "catalog"],
+    queryFn: async (): Promise<PrivilegeOption[]> => {
+      const data = await api<{ privileges: ApiCatalogEntry[] }>("/admin-portal/team/catalog");
+      return data.privileges.map((p) => ({
+        id: p.privilege,
+        label: p.label,
+        group: p.group,
+        description: p.description ?? null,
+      }));
     },
+    staleTime: Infinity,
   });
 }
 
 export function useTeamMembers() {
   return useQuery({
-    queryKey: keys.members,
-    queryFn: async (): Promise<Page<Admin>> => {
-      const res = await api<ApiPage<ApiMember>>("/admin-portal/team/members", {
-        query: { page: 1, pageSize: PAGE_SIZE },
-      });
-      return { items: res.items.map(toAdmin), total: res.total };
-    },
+    queryKey: [ROOT, "members"],
+    queryFn: async () => (await fetchAll<ApiMember>("/admin-portal/team/members")).map(toMember),
   });
 }
 
-/** Programs an advisor can be assigned to. Only fetched once the picker is used. */
+export function usePendingInvitations() {
+  return useQuery({
+    queryKey: [ROOT, "invitations"],
+    queryFn: async () => (await fetchAll<ApiInvitation>("/admin-portal/team/invitations/pending")).map(toInvitation),
+  });
+}
+
+/**
+ * Programs for the advisor picker. Uses the Manage Programs list, which needs
+ * MANAGE_PROGRAMS (team lead, 2026-10-22) — check before enabling.
+ */
 export function useProgramOptions(enabled: boolean) {
   return useQuery({
-    queryKey: keys.programs,
+    queryKey: [ROOT, "programs"],
     queryFn: async (): Promise<ProgramOption[]> => {
-      const res = await api<ApiPage<ApiProgram>>("/programs/admin", { query: { page: 1, pageSize: PAGE_SIZE } });
-      return res.items.map((p) => ({ id: p.id, name: p.title, category: p.school?.name ?? "" }));
+      const res = await api<Page<ApiProgram>>("/programs/admin", { query: { page: 1, pageSize: 100 } });
+      return res.items.map((p) => ({ id: p.id, title: p.title, school: p.school?.name ?? null }));
     },
     enabled,
     staleTime: 5 * 60_000,
   });
 }
 
-// ---- Mutations --------------------------------------------------------------
-
-function useInvalidate(key: readonly string[]) {
+/** Wrap any of the write functions below: refreshes every Admin Management query on success. */
+export function useAdminMutation<TVars, TResult = unknown>(fn: (vars: TVars) => Promise<TResult>) {
   const queryClient = useQueryClient();
-  return () => queryClient.invalidateQueries({ queryKey: key });
-}
-
-export function useInviteAdmin() {
-  const invalidate = useInvalidate(keys.invitations);
   return useMutation({
-    mutationFn: (form: AdminForm) =>
-      api("/admin-portal/team/invitations", {
-        method: "POST",
-        body: {
-          fullName: form.name,
-          email: form.email,
-          privileges: form.roles,
-          isProgramAdvisor: form.isProgramAdvisor,
-          programIds: form.isProgramAdvisor ? form.programIds : [],
-        },
-      }),
-    onSuccess: invalidate,
+    mutationFn: fn,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [ROOT] }),
   });
 }
 
-export function useUpdateAdmin() {
-  const invalidate = useInvalidate(keys.members);
-  return useMutation({
-    mutationFn: ({ id, form }: { id: string; form: AdminForm }) =>
-      api(`/admin-portal/team/members/${encodeURIComponent(id)}`, {
-        method: "PUT",
-        body: {
-          privileges: form.roles,
-          isProgramAdvisor: form.isProgramAdvisor,
-          programIds: form.isProgramAdvisor ? form.programIds : [],
-        },
-      }),
-    onSuccess: invalidate,
-  });
-}
+// ---- Writes --------------------------------------------------------------------
 
-export function useResendInvitation() {
-  const invalidate = useInvalidate(keys.invitations);
-  return useMutation({
-    mutationFn: (id: string) =>
-      api(`/admin-portal/team/invitations/${encodeURIComponent(id)}/resend`, { method: "PATCH" }),
-    onSuccess: invalidate,
-  });
-}
+const access = (d: AdminDraft) => ({
+  privileges: d.privileges,
+  isProgramAdvisor: d.isProgramAdvisor,
+  programIds: d.isProgramAdvisor ? d.programIds : [],
+});
 
-export function useRevokeInvitation() {
-  const invalidate = useInvalidate(keys.invitations);
-  return useMutation({
-    mutationFn: (id: string) =>
-      api(`/admin-portal/team/invitations/${encodeURIComponent(id)}/revoke`, { method: "PATCH" }),
-    onSuccess: invalidate,
+export const inviteAdmin = (d: AdminDraft) =>
+  api<{ id: string; email: string; expiresAt: string }>("/admin-portal/team/invitations", {
+    method: "POST",
+    body: { fullName: d.name.trim(), email: normaliseEmail(d.email), ...access(d) },
   });
-}
 
-/** Deactivate or reactivate a team member. */
-export function useSetAdminActive() {
-  const invalidate = useInvalidate(keys.members);
-  return useMutation({
-    mutationFn: ({ id, active }: { id: string; active: boolean }) =>
-      api(`/admin-portal/team/members/${encodeURIComponent(id)}/${active ? "reactivate" : "deactivate"}`, {
-        method: "PATCH",
-      }),
-    onSuccess: invalidate,
-  });
-}
+/** Only access can change; the backend has no way to edit a member's name or email. */
+export const updateMember = ({ id, draft }: { id: string; draft: AdminDraft }) =>
+  api(`/admin-portal/team/members/${id}`, { method: "PUT", body: access(draft) });
+
+/**
+ * Resend and revoke take a body (team lead, 2026-10-22). Postman shows the
+ * invite's details with an old `roles` field; we send the invitation as it
+ * stands, in the invite request's shape.
+ */
+const invitationBody = (i: Invitation) => ({
+  fullName: i.name,
+  email: i.email,
+  privileges: i.privileges,
+  isProgramAdvisor: i.isProgramAdvisor,
+  programIds: i.isProgramAdvisor ? i.programs.map((p) => p.id) : [],
+});
+
+export const resendInvitation = (i: Invitation) =>
+  api(`/admin-portal/team/invitations/${i.id}/resend`, { method: "PATCH", body: invitationBody(i) });
+export const revokeInvitation = (i: Invitation) =>
+  api(`/admin-portal/team/invitations/${i.id}/revoke`, { method: "PATCH", body: invitationBody(i) });
+
+export const deactivateMember = (id: string) =>
+  api(`/admin-portal/team/members/${id}/deactivate`, { method: "PATCH" });
+export const reactivateMember = (id: string) =>
+  api(`/admin-portal/team/members/${id}/reactivate`, { method: "PATCH" });
+
+/** Lets an admin who lost their authenticator enrol again at next sign-in. Needs step-up MFA. */
+export const clearMemberMfa = (id: string) => api(`/admin-portal/team/members/${id}/mfa`, { method: "DELETE" });

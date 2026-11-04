@@ -2,54 +2,54 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useState } from "react";
-import {
-  AwardIcon,
-  BriefcaseIcon,
-  ClockIcon,
-  LinkIcon,
-  SearchIcon,
-  StarIcon,
-  TrophyIcon,
-} from "@/components/icons";
-import { Check, RoleDefinitions } from "./AssignParts";
-import AssignProgramsModal from "./AssignProgramsModal";
-import RejectDialog from "../shared/RejectDialog";
-import ReviewApplicationModal from "./ReviewApplicationModal";
-import type { AssignableMentor } from "../data/assignableMentors";
+import { useState } from "react";
+import { AwardIcon, BriefcaseIcon, ClockIcon, SearchIcon } from "@/components/icons";
+import { ErrorState, LoadingState, describeError } from "@/components/ui/States";
+import { assignMentor, useMentorApplications, useProgramOptions, useUserMutation, type MentorApplication } from "../api";
+import { Check } from "./AssignParts";
 import { applicantInitials } from "../data/mentorApplications";
-import { ASSIGNABLE_PROGRAMS, type MentorRole } from "../data/mentors";
 import review from "./MentorReview.module.css";
 import styles from "./MentorAssign.module.css";
 import SuccessDialog from "../shared/SuccessDialog";
 
-const ROLES: MentorRole[] = ["Instructor", "Program Advisor"];
+/**
+ * Assign an approved mentor to programs (POST /mentorship/admin/programs/assign-mentor,
+ * one call per program). The design's per-program role (Instructor / Program
+ * Advisor) isn't in the API, so it isn't offered.
+ */
+export default function MentorAssign({ mentorUserId }: { mentorUserId: string }) {
+  const applications = useMentorApplications();
 
-/** Program id → the roles chosen for it (possibly none yet). */
-type Selection = Record<string, MentorRole[]>;
+  if (applications.isPending) return <LoadingState variant="block" className="m-8" />;
+  if (applications.isError) {
+    return <ErrorState className="m-8" title="Couldn't load this mentor" error={applications.error} onRetry={() => applications.refetch()} />;
+  }
+  const mentor = applications.data.find((a) => a.mentorUserId === mentorUserId && a.status === "Approved");
+  if (!mentor) {
+    return (
+      <div className="m-8 rounded-lg bg-white p-8 text-center text-sm text-slate-600">
+        Only approved mentors can be assigned to programs.{" "}
+        <Link href="/user-management#mentors" className="text-brand underline">
+          Back to mentors
+        </Link>
+      </div>
+    );
+  }
+  return <AssignForm mentor={mentor} />;
+}
 
-export default function MentorAssign({ mentor: m }: { mentor: AssignableMentor }) {
+function AssignForm({ mentor: m }: { mentor: MentorApplication }) {
   const router = useRouter();
+  const programs = useProgramOptions();
   const [query, setQuery] = useState("");
-  const [selection, setSelection] = useState<Selection>({});
-  /** Assign → Assign Programs → Review Application → (Reject Application) → success. */
-  const [step, setStep] = useState<"page" | "programs" | "review" | "reject">("page");
-  const [rating, setRating] = useState(m.adminRating);
-  const [feedback, setFeedback] = useState("");
-  const [done, setDone] = useState<string | null>(null);
-  const backToPage = useCallback(() => setStep("page"), []);
-  const backToReview = useCallback(() => setStep("review"), []);
-  const finish = useCallback(() => router.push("/user-management#mentors"), [router]);
+  const [chosen, setChosen] = useState<string[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [done, setDone] = useState(false);
+  const assign = useUserMutation(assignMentor);
 
   const q = query.trim().toLowerCase();
-  const programs = q ? ASSIGNABLE_PROGRAMS.filter((p) => `${p.title} ${p.track}`.toLowerCase().includes(q)) : ASSIGNABLE_PROGRAMS;
-  const chosen = ASSIGNABLE_PROGRAMS.filter((p) => selection[p.id]);
-
-  const toggleProgram = (id: string) =>
-    setSelection(({ [id]: current, ...rest }) => (current ? rest : { ...rest, [id]: [] }));
-  // One role per program, as in the Assign Programs modal: picking a role replaces the other one.
-  const toggleRole = (id: string, role: MentorRole) =>
-    setSelection((s) => ({ ...s, [id]: s[id]?.includes(role) ? [] : [role] }));
+  const shown = (programs.data ?? []).filter((p) => !q || `${p.title} ${p.school ?? ""}`.toLowerCase().includes(q));
+  const toggle = (id: string) => setChosen((c) => (c.includes(id) ? c.filter((x) => x !== id) : [...c, id]));
 
   return (
     <div className={review.page}>
@@ -70,79 +70,52 @@ export default function MentorAssign({ mentor: m }: { mentor: AssignableMentor }
             </span>
             <div className={review.identity}>
               <h2 className={review.name}>{m.name}</h2>
-              <a href={`mailto:${m.email}`} className={review.email}>
-                {m.email}
-              </a>
-              <span className={review.submitted}>
-                <ClockIcon size={12} color="#455A64" strokeWidth={2} />
-                Approved {m.approved}
-              </span>
+              {m.email && (
+                <a href={`mailto:${m.email}`} className={review.email}>
+                  {m.email}
+                </a>
+              )}
+              {m.reviewedAt && (
+                <span className={review.submitted}>
+                  <ClockIcon size={12} color="#455A64" strokeWidth={2} />
+                  Approved {m.reviewedAt.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}
+                </span>
+              )}
             </div>
           </div>
         </header>
 
-        {(m.portfolio || m.linkedin) && (
-          <div className={review.links}>
-            {m.portfolio && (
-              <a href={m.portfolio} target="_blank" rel="noreferrer" className={review.link}>
-                <LinkIcon size={14} color="#722FFF" strokeWidth={1.67} />
-                Portfolio
-              </a>
-            )}
-            {m.linkedin && (
-              <a href={m.linkedin} target="_blank" rel="noreferrer" className={review.link}>
-                <LinkIcon size={14} color="#722FFF" strokeWidth={1.67} />
-                LinkedIn
-              </a>
-            )}
-          </div>
-        )}
-
-        <dl className={styles.stats}>
-          <div className={styles.stat}>
-            <dt>Experience</dt>
-            <dd className={styles.statWide}>
-              <AwardIcon size={16} color="#722FFF" strokeWidth={1.33} />
-              <span>
-                {m.experience} {m.experience === 1 ? "year" : "years"}
-              </span>
-            </dd>
-          </div>
-          <div className={styles.stat}>
-            <dt>System Rating</dt>
-            <dd>
-              <StarIcon />
-              <span className={styles.score}>{m.systemRating}</span>
-            </dd>
-          </div>
-          <div className={styles.stat}>
-            <dt>Admin Rating</dt>
-            <dd>
-              <TrophyIcon />
-              <span className={styles.score}>{rating || "—"}</span>
-            </dd>
-          </div>
-        </dl>
-
         <dl className={review.details}>
-          <div className={review.detail}>
-            <dt>Expertise</dt>
-            <dd>
-              <BriefcaseIcon size={16} color="#722FFF" strokeWidth={1.33} />
-              <ul className={review.chips}>
-                {m.expertise.map((e) => (
-                  <li key={e.skill} className={review.chip}>
-                    {e.skill} -{e.years} {e.years === 1 ? "Year" : "Years"}
-                  </li>
-                ))}
-              </ul>
-            </dd>
-          </div>
+          {m.experience != null && (
+            <div className={review.detail}>
+              <dt>Experience</dt>
+              <dd>
+                <AwardIcon size={16} color="#722FFF" strokeWidth={1.33} />
+                <span>
+                  {m.experience} {m.experience === 1 ? "year" : "years"}
+                </span>
+              </dd>
+            </div>
+          )}
+          {m.expertise.length > 0 && (
+            <div className={review.detail}>
+              <dt>Expertise</dt>
+              <dd>
+                <BriefcaseIcon size={16} color="#722FFF" strokeWidth={1.33} />
+                <ul className={review.chips}>
+                  {m.expertise.map((e) => (
+                    <li key={e.skill} className={review.chip}>
+                      {e.skill}
+                      {e.years != null && ` -${e.years} ${e.years === 1 ? "Year" : "Years"}`}
+                    </li>
+                  ))}
+                </ul>
+              </dd>
+            </div>
+          )}
         </dl>
 
         <div className={styles.assign}>
-          <RoleDefinitions />
-
           <label className={styles.search}>
             <span className={styles.searchIcon}>
               <SearchIcon size={20} />
@@ -150,46 +123,45 @@ export default function MentorAssign({ mentor: m }: { mentor: AssignableMentor }
             <input type="search" placeholder="Search Programs..." value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Search programs" />
           </label>
 
-          <ul className={styles.programs} aria-label="Programs">
-            {programs.map((p) => {
-              const roles = selection[p.id];
-              return (
-                <li key={p.id} className={`${styles.program} ${roles ? styles.programOn : ""}`}>
-                  <label className={styles.programHead}>
-                    <Check checked={Boolean(roles)} onChange={() => toggleProgram(p.id)} label={`Assign to ${p.title}`} />
-                    <span className={styles.programText}>
-                      <span className={styles.programTitle}>{p.title}</span>
-                      <span className={styles.programTrack}>{p.track}</span>
-                    </span>
-                  </label>
-                  {roles && (
-                    <div className={styles.roleChoices} role="group" aria-label={`Role in ${p.title}`}>
-                      {ROLES.map((r) => (
-                        <label key={r} className={styles.roleChoice}>
-                          <Check checked={roles.includes(r)} onChange={() => toggleRole(p.id, r)} label={r} />
-                          <span>{r}</span>
-                        </label>
-                      ))}
-                    </div>
-                  )}
-                </li>
-              );
-            })}
-            {programs.length === 0 && <li className={styles.noMatch}>No programs match “{query}”.</li>}
-          </ul>
+          {programs.isPending ? (
+            <LoadingState variant="inline" label="Loading programs…" />
+          ) : programs.isError ? (
+            <ErrorState title="Couldn't load programs" error={programs.error} onRetry={() => programs.refetch()} />
+          ) : (
+            <ul className={styles.programs} aria-label="Programs">
+              {shown.map((p) => {
+                const on = chosen.includes(p.id);
+                return (
+                  <li key={p.id} className={`${styles.program} ${on ? styles.programOn : ""}`}>
+                    <label className={styles.programHead}>
+                      <Check checked={on} onChange={() => toggle(p.id)} label={`Assign to ${p.title}`} />
+                      <span className={styles.programText}>
+                        <span className={styles.programTitle}>{p.title}</span>
+                        {p.school && <span className={styles.programTrack}>{p.school}</span>}
+                      </span>
+                    </label>
+                  </li>
+                );
+              })}
+              {shown.length === 0 && <li className={styles.noMatch}>{q ? <>No programs match “{query}”.</> : "No programs yet."}</li>}
+            </ul>
+          )}
 
           <div className={styles.summary} aria-live="polite">
             <h3 className={styles.summaryTitle}>Selected Assignments:</h3>
             <ul className={styles.summaryList}>
-              {chosen.map((p) => (
-                <li key={p.id}>
-                  • {p.title} -{" "}
-                  {selection[p.id].length ? <b>{selection[p.id].join(" & ")}</b> : <span className={styles.summaryMissing}>choose a role</span>}
-                </li>
+              {(programs.data ?? []).filter((p) => chosen.includes(p.id)).map((p) => (
+                <li key={p.id}>• {p.title}</li>
               ))}
               {chosen.length === 0 && <li className={styles.summaryEmpty}>No programs selected yet.</li>}
             </ul>
           </div>
+
+          {error && (
+            <p role="alert" className="rounded-lg bg-red-50 px-4 py-3 text-sm text-danger">
+              {error}
+            </p>
+          )}
         </div>
 
         <footer className={review.footer}>
@@ -200,55 +172,25 @@ export default function MentorAssign({ mentor: m }: { mentor: AssignableMentor }
             <button
               type="button"
               className={styles.assignButton}
-              disabled={chosen.length === 0}
+              disabled={chosen.length === 0 || assign.isPending}
               title={chosen.length ? undefined : "Choose a program first"}
-              onClick={() => setStep("programs")}
+              onClick={async () => {
+                setError(null);
+                try {
+                  await assign.mutateAsync({ mentorUserId: m.mentorUserId, programIds: chosen });
+                  setDone(true);
+                } catch (err) {
+                  setError(describeError(err).message);
+                }
+              }}
             >
-              Assign
+              {assign.isPending ? "Assigning…" : "Assign"}
             </button>
           </div>
         </footer>
       </section>
 
-      {step === "programs" && (
-        <AssignProgramsModal
-          mentorName={m.name}
-          initial={Object.fromEntries(chosen.map((p) => [p.id, selection[p.id][0] ?? null]))}
-          onCancel={backToPage}
-          onConfirm={(confirmed) => {
-            setSelection(Object.fromEntries(Object.entries(confirmed).map(([id, role]) => [id, [role]])));
-            setStep("review");
-          }}
-        />
-      )}
-      {step === "review" && (
-        <ReviewApplicationModal
-          mentor={m}
-          initialRating={rating}
-          onClose={backToPage}
-          onApprove={(r) => {
-            setRating(r);
-            setStep("page");
-            setDone("Mentorship Application Approved & Assigned Successfully !");
-          }}
-          onReject={(r) => {
-            setRating(r);
-            setStep("reject");
-          }}
-        />
-      )}
-      {step === "reject" && (
-        <RejectDialog
-          initial={feedback}
-          onClose={backToReview}
-          onSubmit={(text) => {
-            setFeedback(text);
-            setStep("page");
-            setDone("Mentorship Application Rejected Successfully !");
-          }}
-        />
-      )}
-      {done && <SuccessDialog title={done} onClose={finish} />}
+      {done && <SuccessDialog title="Mentor Assigned Successfully !" onClose={() => router.push("/user-management#mentors")} />}
     </div>
   );
 }
