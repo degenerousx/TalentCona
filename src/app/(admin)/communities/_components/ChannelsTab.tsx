@@ -11,6 +11,7 @@ export function ChannelsTab({
   onEdit,
   onToggle,
   onDelete,
+  pending = false,
 }: {
   channels: Channel[];
   onCreate: () => void;
@@ -18,12 +19,14 @@ export function ChannelsTab({
   onEdit: (channel: Channel) => void;
   onToggle: (channel: Channel) => void;
   onDelete: (channel: Channel) => void;
+  pending?: boolean;
 }) {
   return (
     <div className="flex flex-col gap-6">
       <div className="flex items-center justify-between gap-4">
         <h2 className="text-xl leading-7 font-bold text-gray-900">Channel Management</h2>
         <Button
+          disabled={pending}
           onClick={onCreate}
           className="h-10 gap-3 px-4 font-semibold"
           icon={<Hash aria-hidden className="size-4.5" />}
@@ -75,10 +78,10 @@ export function ChannelsTab({
                     <ActionMenu
                       label={`Actions for #${c.name}`}
                       items={[
-                        { label: "View", onSelect: () => onOpen(c) },
-                        ...(active ? [{ label: "Edit", onSelect: () => onEdit(c) }] : []),
-                        { label: active ? "Deactivate" : "Activate", onSelect: () => onToggle(c) },
-                        { label: "Delete", onSelect: () => onDelete(c), danger: true },
+                        { label: "View", onSelect: () => onOpen(c), disabled: pending },
+                        ...(active ? [{ label: "Edit", onSelect: () => onEdit(c), disabled: pending }] : []),
+                        { label: active ? "Deactivate" : "Activate", onSelect: () => onToggle(c), disabled: pending },
+                        { label: "Delete", onSelect: () => onDelete(c), danger: true, disabled: pending },
                       ]}
                     />
                   </td>
