@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { ErrorState } from "@/components/ui/States";
 import styles from "./RejectDialog.module.css";
 
 /** Asks for rejection feedback before a mentorship application is rejected. */
@@ -9,10 +10,14 @@ export default function RejectDialog({
   initial = "",
   onClose,
   onSubmit,
+  isSubmitting = false,
+  submitError,
 }: {
   initial?: string;
   onClose: () => void;
   onSubmit: (feedback: string) => void;
+  isSubmitting?: boolean;
+  submitError?: unknown;
 }) {
   const titleId = useId();
   const fieldId = useId();
@@ -40,7 +45,7 @@ export default function RejectDialog({
         aria-labelledby={titleId}
         onSubmit={(e) => {
           e.preventDefault();
-          onSubmit(feedback.trim());
+          if (!isSubmitting) onSubmit(feedback.trim());
         }}
       >
         <header className={styles.head}>
@@ -66,14 +71,17 @@ export default function RejectDialog({
             value={feedback}
             onChange={(e) => setFeedback(e.target.value)}
           />
+          {submitError !== null && submitError !== undefined && (
+            <ErrorState error={submitError} title="Couldn't reject mentor application" />
+          )}
         </div>
 
         <footer className={styles.foot}>
           <button type="button" className={styles.cancel} onClick={onClose}>
             Cancel
           </button>
-          <button type="submit" className={styles.submit}>
-            Submit
+          <button type="submit" className={styles.submit} disabled={isSubmitting}>
+            {isSubmitting ? "Submitting…" : "Submit"}
           </button>
         </footer>
       </form>

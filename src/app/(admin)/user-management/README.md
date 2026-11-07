@@ -7,6 +7,31 @@ Only edit files inside this folder. Put this module's components in `_components
 Stuff shared by several modules goes in `src/components/` — tell the team before changing it.
 Styling is CSS Modules (`*.module.css` next to each component), sized to the Figma frames.
 
+## API integration status
+
+- **Pending mentor applications:** `GET /mentor-application/admin` uses the
+  documented cursor and limit parameters. The list supports loading more
+  results, and the review screen reads application details from that response.
+- **Approve application:** `POST /mentor-application/admin/{mentorUserId}/approve`.
+- **Reject application:** `POST /mentor-application/admin/{mentorUserId}/reject`
+  with the rejection feedback as a JSON string.
+- **Assign approved mentor:** `GET /programs/admin` supplies published program
+  choices; `POST /mentorship/admin/programs/assign-mentor` assigns one program
+  with `{ programId, mentorUserId }`. The action is gated by `MANAGE_PROGRAMS`.
+  The endpoint does not accept a mentor role, and the API does not expose
+  existing assignments, so assignment roles and assigned/unassigned directory
+  views remain unavailable.
+- **Students and partners:** still use the existing design fixtures. The
+  available OpenAPI contract does not define an admin student-directory or
+  partner-directory endpoint, so these lists and their detail pages cannot be
+  connected without a backend contract.
+- **Assigned mentor directory:** not connected. The reporting endpoint does not
+  define a response shape with assignment records, so the UI only lists approved
+  applications and does not claim that they are unassigned.
+
+Mentor-application review does not show the old mock ratings: the documented
+application API has no rating fields or rating mutation.
+
 ## Pages
 
 | Route | File | Screen |
@@ -33,4 +58,7 @@ _components/
 └── data/                     mock data and filter logic (students, mentors, partners, …)
 ```
 
-Mock data lives in `data/`. Actions (approve, assign, suspend, …) only change browser state for now.
+Design fixtures remain in `data/` for the portions that do not yet have an
+admin API contract. Mentor application review and program assignment now call
+the documented backend endpoints. Student/partner pages and mentor profile
+details or assignment-status lists remain unintegrated.

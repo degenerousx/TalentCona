@@ -1,4 +1,4 @@
-// Placeholder mentor applications (Pending Reviews) until the applications API exists.
+// Design fixtures retained for tests and components outside the live review flow.
 
 export type MentorApplication = {
   id: string;

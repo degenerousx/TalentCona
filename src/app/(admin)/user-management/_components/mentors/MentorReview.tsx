@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useState } from "react";
+import { useState } from "react";
 import {
   AwardIcon,
   BriefcaseIcon,
@@ -10,61 +10,105 @@ import {
   ClockIcon,
   GraduationCapIcon,
   LinkIcon,
-  RatingStarIcon,
-  TrophyIcon,
 } from "@/components/icons";
-import { RATING_LABELS, applicantInitials, type MentorApplication } from "../data/mentorApplications";
+import { Button } from "@/components/ui/Button";
+import { EmptyState, ErrorState, LoadingState } from "@/components/ui/States";
+import { useMentorApplications, useReviewMentorApplication } from "../api";
+import { applicantInitials } from "../data/mentorApplications";
 import styles from "./MentorReview.module.css";
 import RejectDialog from "../shared/RejectDialog";
 import SuccessDialog from "../shared/SuccessDialog";
 
-type Decision = "pending" | "approved" | "rejected";
+const labelForStatus = (status: string) =>
+  status
+    .replace(/[_-]/g, " ")
+    .replace(/\b\w/g, (letter) => letter.toUpperCase());
 
-const DECISION_BADGE: Record<Decision, { label: string; className: string }> = {
-  pending: { label: "Pending Review", className: styles.pending },
-  approved: { label: "Approved", className: styles.approved },
-  rejected: { label: "Rejected", className: styles.rejected },
-};
-
-/** Clickable 1–5 trophy scale for the reviewer's own rating. */
-function TrophyRating({ value, onChange }: { value: number; onChange: (v: number) => void }) {
-  const [hover, setHover] = useState(0);
-  const shown = hover || value;
-  return (
-    <div className={styles.scale} role="radiogroup" aria-label="Rate this application" onMouseLeave={() => setHover(0)}>
-      {[1, 2, 3, 4, 5].map((n) => (
-        <button
-          key={n}
-          type="button"
-          role="radio"
-          aria-checked={value === n}
-          aria-label={`${n} out of 5`}
-          className={styles.trophy}
-          onMouseEnter={() => setHover(n)}
-          onFocus={() => setHover(n)}
-          onBlur={() => setHover(0)}
-          onClick={() => onChange(n)}
-        >
-          <TrophyIcon size={32} color={n <= shown ? "#A02FFF" : "#D1D5DC"} />
-        </button>
-      ))}
-    </div>
-  );
-}
-
-export default function MentorReview({ application: a }: { application: MentorApplication }) {
-  const [rating, setRating] = useState(a.adminRating);
-  const [decision, setDecision] = useState<Decision>("pending");
-  const [dialog, setDialog] = useState<string | null>(null);
+export default function MentorReview({ mentorUserId }: { mentorUserId: string }) {
+  const applicationsQuery = useMentorApplications();
+  const reviewMutation = useReviewMentorApplication();
   const [rejecting, setRejecting] = useState(false);
-  const [feedback, setFeedback] = useState("");
-  const closeDialog = useCallback(() => setDialog(null), []);
-  const closeReject = useCallback(() => setRejecting(false), []);
-  const badge = DECISION_BADGE[decision];
+  const [dialog, setDialog] = useState<string | null>(null);
 
-  const decide = (d: Exclude<Decision, "pending">) => {
-    setDecision(d);
-    setDialog(`Mentorship Application ${d === "approved" ? "Approved" : "Rejected"} Successfully !`);
+  const application = applicationsQuery.data?.pages
+    .flatMap((page) => page.items)
+    .find((item) => item.mentorUserId === mentorUserId);
+
+  if (applicationsQuery.isPending) {
+    return <LoadingState variant="block" label="Loading mentor application…" />;
+  }
+
+  if (applicationsQuery.isError && !applicationsQuery.data) {
+    return (
+      <div className={styles.page}>
+        <ErrorState
+          error={applicationsQuery.error}
+          title="Couldn't load mentor application"
+          onRetry={() => void applicationsQuery.refetch()}
+          retrying={applicationsQuery.isFetching}
+        />
+      </div>
+    );
+  }
+
+  if (!application) {
+    return (
+      <div className={styles.page}>
+        {applicationsQuery.isError && applicationsQuery.data && (
+          <ErrorState
+            error={applicationsQuery.error}
+            title="Couldn't load more mentor applications"
+            onRetry={() => void applicationsQuery.refetch()}
+            retrying={applicationsQuery.isFetching}
+          />
+        )}
+        <EmptyState
+          title={applicationsQuery.hasNextPage ? "Application isn't on the loaded page" : "Application not found"}
+          description={
+            applicationsQuery.hasNextPage
+              ? "Load another page to continue searching mentor applications."
+              : "This application may have been removed or its identifier is no longer valid."
+          }
+          action={
+            applicationsQuery.hasNextPage ? (
+              <Button
+                variant="outline"
+                size="md"
+                onClick={() => void applicationsQuery.fetchNextPage()}
+                disabled={applicationsQuery.isFetchingNextPage}
+              >
+                {applicationsQuery.isFetchingNextPage ? "Loading…" : "Load more applications"}
+              </Button>
+            ) : (
+              <Link href="/user-management#mentors" className={styles.link}>
+                Back to User Management
+              </Link>
+            )
+          }
+        />
+      </div>
+    );
+  }
+
+  const isPending = application.status.toLowerCase() === "pending";
+  const decision = application.status.toLowerCase();
+  const badgeClass =
+    decision === "approved" ? styles.approved : decision === "rejected" ? styles.rejected : styles.pending;
+
+  const submitReview = (action: "approve" | "reject", feedback?: string) => {
+    reviewMutation.mutate(
+      { mentorUserId: application.mentorUserId, decision: action, feedback },
+      {
+        onSuccess: () => {
+          setRejecting(false);
+          setDialog(
+            action === "approve"
+              ? "Mentorship Application Approved Successfully!"
+              : "Mentorship Application Rejected Successfully!",
+          );
+        },
+      },
+    );
   };
 
   return (
@@ -78,37 +122,34 @@ export default function MentorReview({ application: a }: { application: MentorAp
         Mentor Details
       </h1>
 
-      <section className={styles.card} aria-label={`${a.name}'s application`}>
+      <section className={styles.card} aria-label={`${application.name}'s application`}>
         <header className={styles.head}>
           <div className={styles.who}>
             <span className={styles.avatar} aria-hidden="true">
-              {applicantInitials(a.name)}
+              {applicantInitials(application.name)}
             </span>
             <div className={styles.identity}>
-              <h2 className={styles.name}>{a.name}</h2>
-              <a href={`mailto:${a.email}`} className={styles.email}>
-                {a.email}
+              <h2 className={styles.name}>{application.name}</h2>
+              <a href={`mailto:${application.email}`} className={styles.email}>
+                {application.email}
               </a>
               <span className={styles.submitted}>
                 <ClockIcon size={12} color="#455A64" strokeWidth={2} />
-                Submitted {a.submitted}
+                Submitted {new Date(application.submittedAt).toLocaleString("en", { timeZone: "UTC" })}
               </span>
             </div>
           </div>
-          <span className={`${styles.badge} ${badge.className}`}>
-            {decision === "pending" && <ClockIcon size={12} color="#894B00" strokeWidth={2} />}
-            {badge.label}
-          </span>
+          <span className={`${styles.badge} ${badgeClass}`}>{labelForStatus(application.status)}</span>
         </header>
 
-        <p className={styles.bio}>{a.bio}</p>
+        <p className={styles.bio}>{application.bio || "No professional bio was provided."}</p>
 
         <dl className={styles.details}>
           <div className={styles.detail}>
             <dt>Education</dt>
             <dd>
               <GraduationCapIcon size={16} color="#722FFF" strokeWidth={1.67} />
-              <span>{a.education}</span>
+              <span>{application.education ?? "Not provided"}</span>
             </dd>
           </div>
           <div className={styles.detail}>
@@ -116,7 +157,7 @@ export default function MentorReview({ application: a }: { application: MentorAp
             <dd>
               <AwardIcon size={16} color="#722FFF" strokeWidth={1.67} />
               <span>
-                {a.experience} {a.experience === 1 ? "year" : "years"}
+                {application.experience} {application.experience === 1 ? "year" : "years"}
               </span>
             </dd>
           </div>
@@ -124,86 +165,82 @@ export default function MentorReview({ application: a }: { application: MentorAp
             <dt>Expertise</dt>
             <dd>
               <BriefcaseIcon size={16} color="#722FFF" strokeWidth={1.67} />
-              <ul className={styles.chips}>
-                {a.expertise.map((e) => (
-                  <li key={e.skill} className={styles.chip}>
-                    {e.skill} -{e.years} {e.years === 1 ? "Year" : "Years"}
-                  </li>
-                ))}
-              </ul>
+              {application.expertise.length ? (
+                <ul className={styles.chips}>
+                  {application.expertise.map((item) => (
+                    <li key={item.skill} className={styles.chip}>
+                      {item.skill} - {item.years} {item.years === 1 ? "Year" : "Years"}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <span>Not provided</span>
+              )}
             </dd>
+          </div>
+          <div className={styles.detail}>
+            <dt>Country</dt>
+            <dd>{application.country || "Not provided"}</dd>
           </div>
         </dl>
 
-        <div className={styles.links}>
-          <a href={a.portfolio} target="_blank" rel="noreferrer" className={styles.link}>
-            <LinkIcon size={14} color="#722FFF" strokeWidth={1.67} />
-            Portfolio
-          </a>
-          <a href={a.linkedin} target="_blank" rel="noreferrer" className={styles.link}>
-            <LinkIcon size={14} color="#722FFF" strokeWidth={1.67} />
-            LinkedIn
-          </a>
-        </div>
-
-        <div className={styles.ratings}>
-          <div className={styles.ratingCol}>
-            <h3 className={styles.ratingTitle}>System Rating</h3>
-            <div className={styles.ratingRow}>
-              <div className={styles.scale} aria-label={`System rating ${a.systemRating} out of 5`}>
-                {[1, 2, 3, 4, 5].map((n) => (
-                  <RatingStarIcon key={n} on={n <= a.systemRating} />
-                ))}
-              </div>
-              <span className={`${styles.score} ${styles.scoreStars}`}>{a.systemRating}/5</span>
-            </div>
-            <p className={styles.ratingText}>{RATING_LABELS[a.systemRating]}</p>
+        {application.portfolioUrl && (
+          <div className={styles.links}>
+            <a href={application.portfolioUrl} target="_blank" rel="noopener noreferrer" className={styles.link}>
+              <LinkIcon size={14} color="#722FFF" strokeWidth={1.67} />
+              Portfolio or LinkedIn
+            </a>
           </div>
+        )}
 
-          <div className={styles.ratingCol}>
-            <h3 className={styles.ratingTitle}>Rate This Application</h3>
-            <div className={styles.ratingRow}>
-              <TrophyRating value={rating} onChange={setRating} />
-              <span className={`${styles.score} ${styles.scoreTrophies}`}>{rating}/5</span>
-            </div>
-            <p className={styles.ratingText}>{RATING_LABELS[rating]}</p>
-          </div>
-        </div>
+        {reviewMutation.isError && !rejecting && (
+          <ErrorState error={reviewMutation.error} title="Couldn't update mentor application" />
+        )}
 
-        <footer className={styles.footer}>
-          {decision === "pending" ? (
+        {isPending && (
+          <footer className={styles.footer}>
             <div className={styles.actions}>
-              <button type="button" className={styles.reject} onClick={() => setRejecting(true)}>
+              <button
+                type="button"
+                className={styles.reject}
+                onClick={() => setRejecting(true)}
+                disabled={reviewMutation.isPending}
+              >
                 <CircleXIcon size={16} color="#F44336" strokeWidth={1.67} />
                 Reject
               </button>
-              <button type="button" className={styles.approve} onClick={() => decide("approved")} disabled={rating === 0} title={rating === 0 ? "Rate the application first" : undefined}>
+              <button
+                type="button"
+                className={styles.approve}
+                onClick={() => submitReview("approve")}
+                disabled={reviewMutation.isPending}
+              >
                 <CircleCheckIcon size={16} color="#FFFFFF" strokeWidth={1.67} />
-                Approve
+                {reviewMutation.isPending ? "Saving…" : "Approve"}
               </button>
             </div>
-          ) : (
-            <div className={styles.actions}>
-              <button type="button" className={styles.undo} onClick={() => setDecision("pending")}>
-                Undo decision
-              </button>
-            </div>
-          )}
-        </footer>
+          </footer>
+        )}
       </section>
+
+      {applicationsQuery.isError && applicationsQuery.data && (
+        <ErrorState
+          error={applicationsQuery.error}
+          title="Couldn't refresh mentor application"
+          onRetry={() => void applicationsQuery.refetch()}
+          retrying={applicationsQuery.isFetching}
+        />
+      )}
 
       {rejecting && (
         <RejectDialog
-          initial={feedback}
-          onClose={closeReject}
-          onSubmit={(text) => {
-            setFeedback(text);
-            setRejecting(false);
-            decide("rejected");
-          }}
+          onClose={() => setRejecting(false)}
+          onSubmit={(feedback) => submitReview("reject", feedback)}
+          isSubmitting={reviewMutation.isPending}
+          submitError={reviewMutation.error}
         />
       )}
-      {dialog && <SuccessDialog title={dialog} onClose={closeDialog} />}
+      {dialog && <SuccessDialog title={dialog} onClose={() => setDialog(null)} />}
     </div>
   );
 }

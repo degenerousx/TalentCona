@@ -1,357 +1,270 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useMemo, useState, type ReactNode } from "react";
-import {
-  AwardIcon,
-  ClockIcon,
-  FunnelIcon,
-  GraduationCapIcon,
-  SearchIcon,
-  StarIcon,
-  TrophyIcon,
-  UserCheckIcon,
-} from "@/components/icons";
-import { AssignedFilterPanel, CandidateFilterPanel } from "./MentorFilterPanel";
-import {
-  EMPTY_ASSIGNED_FILTERS,
-  EMPTY_CANDIDATE_FILTERS,
-  applyAssignedFilters,
-  applyCandidateFilters,
-  assignedFilterCount,
-  candidateFilterCount,
-  programOptions,
-} from "../data/mentorFilters";
-import {
-  ASSIGNED_MENTORS,
-  MENTOR_STATS,
-  PENDING_MENTORS,
-  UNASSIGNED_MENTORS,
-  capacityOf,
-  getMentor,
-  type Capacity,
-  type MentorCandidate,
-} from "../data/mentors";
+import { useMemo, useState } from "react";
+import { Button } from "@/components/ui/Button";
+import { EmptyState, ErrorState, LoadingState } from "@/components/ui/States";
+import { SearchIcon } from "@/components/icons";
+import { useCan } from "@/lib/permissions";
+import { useMentorApplications } from "../api";
 import styles from "./MentorsPanel.module.css";
 
-const STATS = [
-  { label: "Pending Review", value: MENTOR_STATS.pendingReview, color: "#FB8C00", Icon: ClockIcon },
-  { label: "Total Mentors", value: MENTOR_STATS.totalMentors, color: "#722FFF", Icon: UserCheckIcon },
-  { label: "Instructors", value: MENTOR_STATS.instructors, color: "#2196F3", Icon: GraduationCapIcon },
-  { label: "Program Advisors", value: MENTOR_STATS.programAdvisors, color: "#00C853", Icon: AwardIcon },
-];
-
-const CAPACITY_CLASS: Record<Capacity, string> = {
-  Available: styles.capAvailable,
-  "Near Full": styles.capNear,
-  Full: styles.capFull,
-};
-
-const expertiseOf = (list: MentorCandidate[]) => [...new Set(list.flatMap((m) => m.expertise))].sort((a, b) => a.localeCompare(b));
-
-const mentorHref = (id: string) => `/user-management/mentors/${id}`;
-
 const reviewHref = (id: string) => `/user-management/mentors/review/${id}`;
-
 const assignHref = (id: string) => `/user-management/mentors/assign/${id}`;
-
-/** Mentor name, linking to `href` (or the mentor's profile when one exists). */
-function MentorName({ id, name, href }: { id: string; name: string; href?: string }) {
-  const target = href ?? (getMentor(id) ? mentorHref(id) : undefined);
-  return target ? (
-    <Link href={target} className={`${styles.name} ${styles.nameLink}`}>
-      {name}
-    </Link>
-  ) : (
-    <span className={styles.name}>{name}</span>
-  );
-}
-
-function Rating({ value, admin = false }: { value: number; admin?: boolean }) {
-  return (
-    <span className={styles.rating} aria-label={`${admin ? "Admin" : "System"} rating ${value}`}>
-      {admin ? <TrophyIcon /> : <StarIcon />}
-      <span>{value}</span>
-    </span>
-  );
-}
-
-function Tags({ items }: { items: string[] }) {
-  return (
-    <span className={styles.tags}>
-      {items.map((t) => (
-        <span key={t} className={styles.tag}>
-          {t}
-        </span>
-      ))}
-    </span>
-  );
-}
-
-/** Opens the section's filter drawer; shows how many filters are active. */
-function FiltersButton({ count, open, onOpen }: { count: number; open: boolean; onOpen: () => void }) {
-  return (
-    <button type="button" className={styles.filters} aria-haspopup="dialog" aria-expanded={open} onClick={onOpen}>
-      <FunnelIcon />
-      <span>Filters</span>
-      {count > 0 && <span className={styles.filterCount}>{count}</span>}
-    </button>
-  );
-}
-
-function Section({
-  title,
-  tone,
-  query,
-  onQuery,
-  filter,
-  children,
-}: {
-  title: string;
-  tone: "pending" | "assigned" | "unassigned";
-  query: string;
-  onQuery: (q: string) => void;
-  filter: ReactNode;
-  children: ReactNode;
-}) {
-  return (
-    <section className={styles.section} aria-label={title}>
-      <h2 className={`${styles.sectionHeader} ${styles[tone]}`}>{title}</h2>
-      <div className={styles.toolbar}>
-        <label className={styles.search}>
-          <span className={styles.searchIcon}>
-            <SearchIcon />
-          </span>
-          <input type="search" placeholder="Search mentors..." value={query} onChange={(e) => onQuery(e.target.value)} aria-label={`Search ${title.toLowerCase()}`} />
-        </label>
-        {filter}
-      </div>
-      <div className={styles.tableWrap}>{children}</div>
-    </section>
-  );
-}
-
-const matches = (q: string, ...values: string[]) => {
-  const s = q.trim().toLowerCase();
-  return !s || values.some((v) => v.toLowerCase().includes(s));
+const matches = (query: string, values: string[]) => {
+  const search = query.trim().toLowerCase();
+  return !search || values.some((value) => value.toLowerCase().includes(search));
 };
-
-function CandidateTable({
-  rows,
-  admin,
-  action,
-  hrefFor,
-  empty,
-}: {
-  rows: MentorCandidate[];
-  admin: boolean;
-  action: string;
-  hrefFor?: (id: string) => string;
-  empty: string;
-}) {
-  return (
-    <table className={`${styles.table} ${admin ? styles.unassignedTable : styles.pendingTable}`}>
-      <thead>
-        <tr>
-          <th>Mentor</th>
-          <th>Expertise</th>
-          <th>Total Experience</th>
-          <th>System Rating</th>
-          {admin && <th>Admin Rating</th>}
-          <th className={styles.thActions}>Actions</th>
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map((m, i) => (
-          <tr key={`${m.id}-${i}`}>
-            <td>
-              <MentorName id={m.id} name={m.name} href={hrefFor?.(m.id)} />
-            </td>
-            <td>
-              <Tags items={m.expertise} />
-            </td>
-            <td>
-              <span className={styles.small}>{m.experience} years</span>
-            </td>
-            <td>
-              <Rating value={m.systemRating} />
-            </td>
-            {admin && <td>{m.adminRating !== undefined ? <Rating value={m.adminRating} admin /> : "—"}</td>}
-            <td className={styles.tdAction}>
-              <Link href={(hrefFor ?? mentorHref)(m.id)} className={styles.greenButton}>
-                {action}
-              </Link>
-            </td>
-          </tr>
-        ))}
-        {rows.length === 0 && (
-          <tr>
-            <td colSpan={admin ? 6 : 5} className={styles.empty}>
-              {empty}
-            </td>
-          </tr>
-        )}
-      </tbody>
-    </table>
-  );
-}
 
 export default function MentorsPanel() {
-
-  const [pendingQ, setPendingQ] = useState("");
-  const [pendingF, setPendingF] = useState(EMPTY_CANDIDATE_FILTERS);
-  const [assignedQ, setAssignedQ] = useState("");
-  const [assignedF, setAssignedF] = useState(EMPTY_ASSIGNED_FILTERS);
-  const [unassignedQ, setUnassignedQ] = useState("");
-  const [unassignedF, setUnassignedF] = useState(EMPTY_CANDIDATE_FILTERS);
-  const [drawer, setDrawer] = useState<"pending" | "assigned" | "unassigned" | null>(null);
-  const closeDrawer = useCallback(() => setDrawer(null), []);
-
-  const pending = useMemo(
-    () => applyCandidateFilters(PENDING_MENTORS, pendingF).filter((m) => matches(pendingQ, m.name, ...m.expertise)),
-    [pendingQ, pendingF],
+  const [query, setQuery] = useState("");
+  const canManagePrograms = useCan("MANAGE_PROGRAMS");
+  const applicationsQuery = useMentorApplications();
+  const applications = applicationsQuery.data?.pages.flatMap((page) => page.items) ?? [];
+  const pending = applications.filter((application) => application.status.toLowerCase() === "pending");
+  const approved = applications.filter((application) => application.status.toLowerCase() === "approved");
+  const visible = useMemo(
+    () =>
+      pending.filter((application) =>
+        matches(query, [
+          application.name,
+          application.email,
+          ...application.expertise.map((item) => item.skill),
+        ]),
+      ),
+    [pending, query],
   );
-  const assigned = useMemo(
-    () => applyAssignedFilters(ASSIGNED_MENTORS, assignedF).filter((m) => matches(assignedQ, m.name, m.programs)),
-    [assignedQ, assignedF],
-  );
-  const unassigned = useMemo(
-    () => applyCandidateFilters(UNASSIGNED_MENTORS, unassignedF).filter((m) => matches(unassignedQ, m.name, ...m.expertise)),
-    [unassignedQ, unassignedF],
+  const visibleApproved = useMemo(
+    () =>
+      approved.filter((application) =>
+        matches(query, [
+          application.name,
+          application.email,
+          ...application.expertise.map((item) => item.skill),
+        ]),
+      ),
+    [approved, query],
   );
 
   return (
     <div className={styles.panel}>
       <div className={styles.stats}>
-        {STATS.map(({ label, value, color, Icon }) => (
-          <div key={label} className={styles.stat}>
-            <div>
-              <p className={styles.statLabel}>{label}</p>
-              <p className={styles.statValue} style={{ color }}>
-                {value}
-              </p>
-            </div>
-            <Icon size={32} color={color} strokeWidth={2} />
+        <div className={styles.stat}>
+          <div>
+            <p className={styles.statLabel}>Pending Reviews (loaded)</p>
+            <p className={styles.statValue}>{pending.length}</p>
           </div>
-        ))}
+        </div>
+        <div className={styles.stat}>
+          <div>
+            <p className={styles.statLabel}>Approved Applications (loaded)</p>
+            <p className={styles.statValue}>{approved.length}</p>
+          </div>
+        </div>
       </div>
 
       <div className={styles.sections}>
-        <Section
-          title="Pending Reviews"
-          tone="pending"
-          query={pendingQ}
-          onQuery={setPendingQ}
-          filter={<FiltersButton count={candidateFilterCount(pendingF)} open={drawer === "pending"} onOpen={() => setDrawer("pending")} />}
-        >
-          <CandidateTable rows={pending} admin={false} action="View" hrefFor={reviewHref} empty="No mentors are waiting for review." />
-        </Section>
+        <section className={styles.section} aria-label="Pending Reviews">
+          <h2 className={`${styles.sectionHeader} ${styles.pending}`}>Pending Reviews</h2>
+          <div className={styles.toolbar}>
+            <label className={styles.search}>
+              <span className={styles.searchIcon}>
+                <SearchIcon />
+              </span>
+              <input
+                type="search"
+                placeholder="Search mentors..."
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                aria-label="Search pending mentor applications"
+              />
+            </label>
+          </div>
 
-        <Section
-          title="Assigned Mentors"
-          tone="assigned"
-          query={assignedQ}
-          onQuery={setAssignedQ}
-          filter={<FiltersButton count={assignedFilterCount(assignedF)} open={drawer === "assigned"} onOpen={() => setDrawer("assigned")} />}
-        >
-          <table className={`${styles.table} ${styles.assignedTable}`}>
-            <thead>
-              <tr>
-                <th>Mentor</th>
-                <th>Programs</th>
-                <th>Mentees</th>
-                <th>Average Rating</th>
-                <th>Capacity</th>
-                <th className={styles.thActions}>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {assigned.map((m) => {
-                const cap = capacityOf(m);
-                return (
-                  <tr key={m.id}>
-                    <td>
-                      <MentorName id={m.id} name={m.name} />
-                    </td>
-                    <td className={styles.tdPrograms}>
-                      <span className={styles.programs}>{m.programs}</span>
-                    </td>
-                    <td>
-                      <span className={styles.small}>
-                        {m.mentees}/{m.maxMentees}
-                      </span>
-                    </td>
-                    <td>
-                      <Rating value={m.averageRating} />
-                    </td>
-                    <td>
-                      <span className={`${styles.capacity} ${CAPACITY_CLASS[cap]}`}>{cap}</span>
-                    </td>
-                    <td>
-                      <Link href={mentorHref(m.id)} className={styles.manage}>
-                        Manage
-                      </Link>
-                    </td>
+          <div className={styles.tableWrap}>
+            {applicationsQuery.isPending ? (
+              <LoadingState rows={3} />
+            ) : applicationsQuery.isError && !applicationsQuery.data ? (
+              <ErrorState
+                error={applicationsQuery.error}
+                title="Couldn't load mentor applications"
+                onRetry={() => void applicationsQuery.refetch()}
+                retrying={applicationsQuery.isFetching}
+              />
+            ) : visible.length === 0 ? (
+              <EmptyState
+                title={query.trim() ? "No results" : "No mentors are waiting for review"}
+                description={query.trim() ? "Try changing your search." : undefined}
+              />
+            ) : (
+              <table className={`${styles.table} ${styles.pendingTable}`}>
+                <thead>
+                  <tr>
+                    <th>Mentor</th>
+                    <th>Expertise</th>
+                    <th>Total Experience</th>
+                    <th>Submitted</th>
+                    <th className={styles.thActions}>Actions</th>
                   </tr>
-                );
-              })}
-              {assigned.length === 0 && (
-                <tr>
-                  <td colSpan={6} className={styles.empty}>
-                    No assigned mentors match.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </Section>
+                </thead>
+                <tbody>
+                  {visible.map((application) => (
+                    <tr key={application.id}>
+                      <td>
+                        <Link href={reviewHref(application.mentorUserId)} className={`${styles.name} ${styles.nameLink}`}>
+                          {application.name}
+                        </Link>
+                        <span className={styles.small}>{application.email}</span>
+                      </td>
+                      <td>
+                        <span className={styles.tags}>
+                          {application.expertise.length
+                            ? application.expertise.map((item) => (
+                                <span key={item.skill} className={styles.tag}>
+                                  {item.skill}
+                                </span>
+                              ))
+                            : "—"}
+                        </span>
+                      </td>
+                      <td>
+                        <span className={styles.small}>
+                          {application.experience} {application.experience === 1 ? "year" : "years"}
+                        </span>
+                      </td>
+                      <td>
+                        <span className={styles.small}>
+                          {new Date(application.submittedAt).toLocaleDateString("en", { timeZone: "UTC" })}
+                        </span>
+                      </td>
+                      <td className={styles.tdAction}>
+                        <Link href={reviewHref(application.mentorUserId)} className={styles.greenButton}>
+                          Review
+                        </Link>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
 
-        <Section
-          title="Unassigned Mentors"
-          tone="unassigned"
-          query={unassignedQ}
-          onQuery={setUnassignedQ}
-          filter={<FiltersButton count={candidateFilterCount(unassignedF)} open={drawer === "unassigned"} onOpen={() => setDrawer("unassigned")} />}
-        >
-          <CandidateTable rows={unassigned} admin action="Assign" hrefFor={assignHref} empty="No unassigned mentors match." />
-        </Section>
+          {applicationsQuery.isError && applicationsQuery.data && (
+            <ErrorState
+              error={applicationsQuery.error}
+              title="Couldn't refresh mentor applications"
+              onRetry={() => void applicationsQuery.refetch()}
+              retrying={applicationsQuery.isFetching}
+            />
+          )}
+
+          {!applicationsQuery.isError && applicationsQuery.hasNextPage && (
+            <div className={styles.pagination}>
+              <Button
+                variant="outline"
+                size="md"
+                onClick={() => void applicationsQuery.fetchNextPage()}
+                disabled={applicationsQuery.isFetchingNextPage}
+              >
+                {applicationsQuery.isFetchingNextPage ? "Loading…" : "Load more"}
+              </Button>
+            </div>
+          )}
+          {applicationsQuery.data?.pages.at(-1)?.hasNext &&
+            !applicationsQuery.data.pages.at(-1)?.nextCursor && (
+              <p role="status" className="px-6 pb-4 text-sm text-muted">
+                The API reports more applications but did not return a cursor to load them.
+              </p>
+            )}
+        </section>
+
+        <section className={styles.section} aria-label="Assigned Mentors">
+          <h2 className={`${styles.sectionHeader} ${styles.assigned}`}>Assigned Mentors</h2>
+          <EmptyState
+            title="Mentor directory isn't connected yet"
+            description="The documented API doesn't provide an admin list of assigned mentors or their program metrics."
+          />
+        </section>
+
+        <section className={styles.section} aria-label="Approved Mentor Applications">
+          <h2 className={`${styles.sectionHeader} ${styles.unassigned}`}>Approved Applications</h2>
+          <p className="px-6 text-sm text-muted">
+            These are approved applications, not a confirmed list of unassigned mentors. The API does not expose
+            existing program assignments.
+          </p>
+          <div className={styles.tableWrap}>
+            {applicationsQuery.isPending ? (
+              <LoadingState rows={3} />
+            ) : applicationsQuery.isError && !applicationsQuery.data ? (
+              <ErrorState
+                error={applicationsQuery.error}
+                title="Couldn't load mentor applications"
+                onRetry={() => void applicationsQuery.refetch()}
+                retrying={applicationsQuery.isFetching}
+              />
+            ) : visibleApproved.length === 0 ? (
+              <EmptyState
+                title={query.trim() ? "No results" : "No approved mentor applications"}
+                description={query.trim() ? "Try changing your search." : undefined}
+              />
+            ) : (
+              <table className={`${styles.table} ${styles.pendingTable}`}>
+                <thead>
+                  <tr>
+                    <th>Mentor</th>
+                    <th>Expertise</th>
+                    <th>Total Experience</th>
+                    <th>Approved Application</th>
+                    <th className={styles.thActions}>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {visibleApproved.map((application) => (
+                    <tr key={application.id}>
+                      <td>
+                        <span className={styles.name}>{application.name}</span>
+                        <span className={styles.small}>{application.email}</span>
+                      </td>
+                      <td>
+                        <span className={styles.tags}>
+                          {application.expertise.length
+                            ? application.expertise.map((item) => (
+                                <span key={item.skill} className={styles.tag}>
+                                  {item.skill}
+                                </span>
+                              ))
+                            : "—"}
+                        </span>
+                      </td>
+                      <td>
+                        <span className={styles.small}>
+                          {application.experience} {application.experience === 1 ? "year" : "years"}
+                        </span>
+                      </td>
+                      <td>
+                        <span className={styles.small}>
+                          {new Date(application.submittedAt).toLocaleDateString("en", { timeZone: "UTC" })}
+                        </span>
+                      </td>
+                      <td className={styles.tdAction}>
+                        {canManagePrograms ? (
+                          <Link href={assignHref(application.mentorUserId)} className={styles.greenButton}>
+                            Assign to program
+                          </Link>
+                        ) : (
+                          <span className={styles.small} title="Requires MANAGE_PROGRAMS privilege">
+                            Requires program access
+                          </span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+        </section>
       </div>
-
-      {drawer === "pending" && (
-        <CandidateFilterPanel
-          initial={pendingF}
-          expertise={expertiseOf(PENDING_MENTORS)}
-          withAdminRating={false}
-          onClose={closeDrawer}
-          onApply={(f) => {
-            setPendingF(f);
-            closeDrawer();
-          }}
-        />
-      )}
-      {drawer === "assigned" && (
-        <AssignedFilterPanel
-          initial={assignedF}
-          programs={programOptions(ASSIGNED_MENTORS)}
-          onClose={closeDrawer}
-          onApply={(f) => {
-            setAssignedF(f);
-            closeDrawer();
-          }}
-        />
-      )}
-      {drawer === "unassigned" && (
-        <CandidateFilterPanel
-          initial={unassignedF}
-          expertise={expertiseOf(UNASSIGNED_MENTORS)}
-          withAdminRating
-          onClose={closeDrawer}
-          onApply={(f) => {
-            setUnassignedF(f);
-            closeDrawer();
-          }}
-        />
-      )}
     </div>
   );
 }

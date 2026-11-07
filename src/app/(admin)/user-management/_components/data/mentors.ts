@@ -1,4 +1,4 @@
-// Placeholder mentor records from the design until the mentors API exists.
+// Design fixtures for mentor-directory details that have no documented admin list API.
 
 export type Capacity = "Available" | "Near Full" | "Full";
 
