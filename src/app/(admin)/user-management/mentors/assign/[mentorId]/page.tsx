@@ -3,11 +3,9 @@ import MentorAssign from "../../../_components/mentors/MentorAssign";
 
 type Params = { params: Promise<{ mentorId: string }> };
 
-export function generateMetadata(): Metadata {
-  return { title: "Assign Mentor to Program · TalentCona" };
-}
+export const metadata: Metadata = { title: "Assign Mentor · TalentCona" };
 
+/** `mentorId` is the mentor's `mentorUserId`. */
 export default async function MentorAssignPage({ params }: Params) {
-  const { mentorId } = await params;
-  return <MentorAssign mentorUserId={mentorId} />;
+  return <MentorAssign mentorUserId={(await params).mentorId} />;
 }

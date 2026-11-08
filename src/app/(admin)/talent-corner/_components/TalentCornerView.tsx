@@ -134,12 +134,6 @@ function RequestsPanel() {
               onExport={exportList}
             />
 
-            {data.hasNext && (
-              <p role="status" className="text-sm text-muted">
-                More requests are available, but the API documentation doesn&apos;t specify the cursor request parameters yet.
-              </p>
-            )}
-
             {visible.length > 0 ? (
               <ul aria-label="Talent requests" className="flex flex-col gap-4">
                 {visible.map((r) => (
@@ -178,7 +172,8 @@ function RequestsPanel() {
 }
 
 export function TalentCornerView() {
-  const [tab, setTab] = useState<TabId>("talents");
+  // Opens on Talent Request: Available Talents has no endpoint yet, so it only shows a notice.
+  const [tab, setTab] = useState<TabId>("requests");
 
   return (
     <div className="flex flex-col gap-6">

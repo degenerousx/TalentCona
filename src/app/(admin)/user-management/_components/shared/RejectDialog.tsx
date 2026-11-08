@@ -2,22 +2,34 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { ErrorState } from "@/components/ui/States";
 import styles from "./RejectDialog.module.css";
 
-/** Asks for rejection feedback before a mentorship application is rejected. */
+/**
+ * Asks for feedback before deciding on a mentorship application. Defaults to
+ * the Figma "Reject Application" wording; Request changes and Approve reuse it.
+ */
 export default function RejectDialog({
   initial = "",
+  title = "Reject Application",
+  label = "Rejection Feedback",
+  placeholder = "Provide constructive feedback for rejection...",
+  submitLabel = "Submit",
+  pending = false,
+  error = null,
   onClose,
   onSubmit,
-  isSubmitting = false,
-  submitError,
 }: {
   initial?: string;
+  title?: string;
+  label?: string;
+  placeholder?: string;
+  submitLabel?: string;
+  /** The decision is being saved: the submit button waits. */
+  pending?: boolean;
+  /** Why the last save failed. */
+  error?: string | null;
   onClose: () => void;
   onSubmit: (feedback: string) => void;
-  isSubmitting?: boolean;
-  submitError?: unknown;
 }) {
   const titleId = useId();
   const fieldId = useId();
@@ -45,12 +57,12 @@ export default function RejectDialog({
         aria-labelledby={titleId}
         onSubmit={(e) => {
           e.preventDefault();
-          if (!isSubmitting) onSubmit(feedback.trim());
+          onSubmit(feedback.trim());
         }}
       >
         <header className={styles.head}>
           <h2 id={titleId} className={styles.title}>
-            Reject Application
+            {title}
           </h2>
           <button type="button" className={styles.close} onClick={onClose} aria-label="Close">
             <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
@@ -61,18 +73,20 @@ export default function RejectDialog({
 
         <div className={styles.body}>
           <label htmlFor={fieldId} className={styles.label}>
-            Rejection Feedback
+            {label}
           </label>
           <textarea
             ref={fieldRef}
             id={fieldId}
             className={styles.field}
-            placeholder="Provide constructive feedback for rejection..."
+            placeholder={placeholder}
             value={feedback}
             onChange={(e) => setFeedback(e.target.value)}
           />
-          {submitError !== null && submitError !== undefined && (
-            <ErrorState error={submitError} title="Couldn't reject mentor application" />
+          {error && (
+            <p role="alert" className="mt-2 text-sm leading-5 text-danger">
+              {error}
+            </p>
           )}
         </div>
 
@@ -80,8 +94,8 @@ export default function RejectDialog({
           <button type="button" className={styles.cancel} onClick={onClose}>
             Cancel
           </button>
-          <button type="submit" className={styles.submit} disabled={isSubmitting}>
-            {isSubmitting ? "Submitting…" : "Submit"}
+          <button type="submit" className={styles.submit} disabled={pending}>
+            {pending ? "Saving…" : submitLabel}
           </button>
         </footer>
       </form>

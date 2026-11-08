@@ -1,270 +1,245 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
-import { Button } from "@/components/ui/Button";
-import { EmptyState, ErrorState, LoadingState } from "@/components/ui/States";
-import { SearchIcon } from "@/components/icons";
-import { useCan } from "@/lib/permissions";
-import { useMentorApplications } from "../api";
+import { useState, type ReactNode } from "react";
+import { toast } from "sonner";
+import { AwardIcon, CircleXIcon, ClockIcon, SearchIcon, UserCheckIcon } from "@/components/icons";
+import { Toaster } from "@/components/shadcn/sonner";
+import { QueryState } from "@/components/ui/States";
+import { humanize, useMentorApplications, type MentorApplication } from "../api";
+import AvailabilityModal from "./AvailabilityModal";
 import styles from "./MentorsPanel.module.css";
+
+/**
+ * Mentors tab, from the mentor applications API. The design's Assigned /
+ * Unassigned tables need a mentor roster (mentees, ratings, programs) that the
+ * backend doesn't have yet, so approved applications stand in for mentors.
+ */
 
 const reviewHref = (id: string) => `/user-management/mentors/review/${id}`;
 const assignHref = (id: string) => `/user-management/mentors/assign/${id}`;
-const matches = (query: string, values: string[]) => {
-  const search = query.trim().toLowerCase();
-  return !search || values.some((value) => value.toLowerCase().includes(search));
+
+const shortDate = (d: Date | null) => (d ? d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "—");
+
+function Section({ title, tone, query, onQuery, children }: { title: string; tone: "pending" | "assigned" | "unassigned"; query: string; onQuery: (q: string) => void; children: ReactNode }) {
+  return (
+    <section className={styles.section} aria-label={title}>
+      <h2 className={`${styles.sectionHeader} ${styles[tone]}`}>{title}</h2>
+      <div className={styles.toolbar}>
+        <label className={styles.search}>
+          <span className={styles.searchIcon}>
+            <SearchIcon />
+          </span>
+          <input type="search" placeholder="Search mentors..." value={query} onChange={(e) => onQuery(e.target.value)} aria-label={`Search ${title.toLowerCase()}`} />
+        </label>
+      </div>
+      <div className={styles.tableWrap}>{children}</div>
+    </section>
+  );
+}
+
+const matches = (q: string, a: MentorApplication) => {
+  const s = q.trim().toLowerCase();
+  return !s || [a.name, a.email, ...a.expertise.map((e) => e.skill)].some((v) => v.toLowerCase().includes(s));
 };
 
+function Tags({ items }: { items: string[] }) {
+  return items.length ? (
+    <span className={styles.tags}>
+      {items.map((t) => (
+        <span key={t} className={styles.tag}>
+          {t}
+        </span>
+      ))}
+    </span>
+  ) : (
+    <span className={styles.small}>—</span>
+  );
+}
+
+function Name({ a }: { a: MentorApplication }) {
+  return (
+    <>
+      <Link href={reviewHref(a.mentorUserId)} className={`${styles.name} ${styles.nameLink}`}>
+        {a.name}
+      </Link>
+      {a.email && <span className="block text-xs text-slate-500">{a.email}</span>}
+    </>
+  );
+}
+
+const years = (n: number | null) => (n == null ? "—" : `${n} ${n === 1 ? "year" : "years"}`);
+
+function EmptyRow({ cols, text }: { cols: number; text: string }) {
+  return (
+    <tr>
+      <td colSpan={cols} className={styles.empty}>
+        {text}
+      </td>
+    </tr>
+  );
+}
+
 export default function MentorsPanel() {
-  const [query, setQuery] = useState("");
-  const canManagePrograms = useCan("MANAGE_PROGRAMS");
-  const applicationsQuery = useMentorApplications();
-  const applications = applicationsQuery.data?.pages.flatMap((page) => page.items) ?? [];
-  const pending = applications.filter((application) => application.status.toLowerCase() === "pending");
-  const approved = applications.filter((application) => application.status.toLowerCase() === "approved");
-  const visible = useMemo(
-    () =>
-      pending.filter((application) =>
-        matches(query, [
-          application.name,
-          application.email,
-          ...application.expertise.map((item) => item.skill),
-        ]),
-      ),
-    [pending, query],
-  );
-  const visibleApproved = useMemo(
-    () =>
-      approved.filter((application) =>
-        matches(query, [
-          application.name,
-          application.email,
-          ...application.expertise.map((item) => item.skill),
-        ]),
-      ),
-    [approved, query],
-  );
+  const applications = useMentorApplications();
+  const [pendingQ, setPendingQ] = useState("");
+  const [approvedQ, setApprovedQ] = useState("");
+  const [otherQ, setOtherQ] = useState("");
+  const [availabilityFor, setAvailabilityFor] = useState<MentorApplication | null>(null);
 
   return (
     <div className={styles.panel}>
-      <div className={styles.stats}>
-        <div className={styles.stat}>
-          <div>
-            <p className={styles.statLabel}>Pending Reviews (loaded)</p>
-            <p className={styles.statValue}>{pending.length}</p>
-          </div>
-        </div>
-        <div className={styles.stat}>
-          <div>
-            <p className={styles.statLabel}>Approved Applications (loaded)</p>
-            <p className={styles.statValue}>{approved.length}</p>
-          </div>
-        </div>
-      </div>
+      <QueryState query={applications} errorTitle="Couldn't load mentor applications">
+        {(all) => {
+          const pending = all.filter((a) => a.status === "Submitted");
+          const approved = all.filter((a) => a.status === "Approved");
+          const other = all.filter((a) => a.status === "ChangesRequested" || a.status === "Rejected");
+          const stats = [
+            { label: "Pending Review", value: pending.length, color: "#FB8C00", Icon: ClockIcon },
+            { label: "Approved Mentors", value: approved.length, color: "#722FFF", Icon: UserCheckIcon },
+            { label: "Changes Requested", value: all.filter((a) => a.status === "ChangesRequested").length, color: "#2196F3", Icon: AwardIcon },
+            { label: "Rejected", value: all.filter((a) => a.status === "Rejected").length, color: "#F44336", Icon: CircleXIcon },
+          ];
+          const shownPending = pending.filter((a) => matches(pendingQ, a));
+          const shownApproved = approved.filter((a) => matches(approvedQ, a));
+          const shownOther = other.filter((a) => matches(otherQ, a));
 
-      <div className={styles.sections}>
-        <section className={styles.section} aria-label="Pending Reviews">
-          <h2 className={`${styles.sectionHeader} ${styles.pending}`}>Pending Reviews</h2>
-          <div className={styles.toolbar}>
-            <label className={styles.search}>
-              <span className={styles.searchIcon}>
-                <SearchIcon />
-              </span>
-              <input
-                type="search"
-                placeholder="Search mentors..."
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                aria-label="Search pending mentor applications"
-              />
-            </label>
-          </div>
+          return (
+            <>
+              <div className={styles.stats}>
+                {stats.map(({ label, value, color, Icon }) => (
+                  <div key={label} className={styles.stat}>
+                    <div>
+                      <p className={styles.statLabel}>{label}</p>
+                      <p className={styles.statValue} style={{ color }}>
+                        {value}
+                      </p>
+                    </div>
+                    <Icon size={32} color={color} strokeWidth={2} />
+                  </div>
+                ))}
+              </div>
 
-          <div className={styles.tableWrap}>
-            {applicationsQuery.isPending ? (
-              <LoadingState rows={3} />
-            ) : applicationsQuery.isError && !applicationsQuery.data ? (
-              <ErrorState
-                error={applicationsQuery.error}
-                title="Couldn't load mentor applications"
-                onRetry={() => void applicationsQuery.refetch()}
-                retrying={applicationsQuery.isFetching}
-              />
-            ) : visible.length === 0 ? (
-              <EmptyState
-                title={query.trim() ? "No results" : "No mentors are waiting for review"}
-                description={query.trim() ? "Try changing your search." : undefined}
-              />
-            ) : (
-              <table className={`${styles.table} ${styles.pendingTable}`}>
-                <thead>
-                  <tr>
-                    <th>Mentor</th>
-                    <th>Expertise</th>
-                    <th>Total Experience</th>
-                    <th>Submitted</th>
-                    <th className={styles.thActions}>Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {visible.map((application) => (
-                    <tr key={application.id}>
-                      <td>
-                        <Link href={reviewHref(application.mentorUserId)} className={`${styles.name} ${styles.nameLink}`}>
-                          {application.name}
-                        </Link>
-                        <span className={styles.small}>{application.email}</span>
-                      </td>
-                      <td>
-                        <span className={styles.tags}>
-                          {application.expertise.length
-                            ? application.expertise.map((item) => (
-                                <span key={item.skill} className={styles.tag}>
-                                  {item.skill}
-                                </span>
-                              ))
-                            : "—"}
-                        </span>
-                      </td>
-                      <td>
-                        <span className={styles.small}>
-                          {application.experience} {application.experience === 1 ? "year" : "years"}
-                        </span>
-                      </td>
-                      <td>
-                        <span className={styles.small}>
-                          {new Date(application.submittedAt).toLocaleDateString("en", { timeZone: "UTC" })}
-                        </span>
-                      </td>
-                      <td className={styles.tdAction}>
-                        <Link href={reviewHref(application.mentorUserId)} className={styles.greenButton}>
-                          Review
-                        </Link>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-          </div>
+              <div className={styles.sections}>
+                <Section title="Pending Reviews" tone="pending" query={pendingQ} onQuery={setPendingQ}>
+                  <table className={styles.table}>
+                    <thead>
+                      <tr>
+                        <th>Mentor</th>
+                        <th>Expertise</th>
+                        <th>Total Experience</th>
+                        <th>Submitted</th>
+                        <th className={styles.thActions}>Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {shownPending.map((a) => (
+                        <tr key={a.id}>
+                          <td><Name a={a} /></td>
+                          <td><Tags items={a.expertise.map((e) => e.skill)} /></td>
+                          <td><span className={styles.small}>{years(a.experience)}</span></td>
+                          <td><span className={styles.small}>{shortDate(a.submittedAt)}</span></td>
+                          <td className={styles.tdAction}>
+                            <Link href={reviewHref(a.mentorUserId)} className={styles.greenButton}>
+                              Review
+                            </Link>
+                          </td>
+                        </tr>
+                      ))}
+                      {shownPending.length === 0 && <EmptyRow cols={5} text={pendingQ ? "No pending applications match." : "No mentors are waiting for review."} />}
+                    </tbody>
+                  </table>
+                </Section>
 
-          {applicationsQuery.isError && applicationsQuery.data && (
-            <ErrorState
-              error={applicationsQuery.error}
-              title="Couldn't refresh mentor applications"
-              onRetry={() => void applicationsQuery.refetch()}
-              retrying={applicationsQuery.isFetching}
-            />
-          )}
+                <Section title="Approved Mentors" tone="assigned" query={approvedQ} onQuery={setApprovedQ}>
+                  <table className={styles.table}>
+                    <thead>
+                      <tr>
+                        <th>Mentor</th>
+                        <th>Expertise</th>
+                        <th>Total Experience</th>
+                        <th>Capacity</th>
+                        <th className={styles.thActions}>Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {shownApproved.map((a) => (
+                        <tr key={a.id}>
+                          <td><Name a={a} /></td>
+                          <td><Tags items={a.expertise.map((e) => e.skill)} /></td>
+                          <td><span className={styles.small}>{years(a.experience)}</span></td>
+                          <td>
+                            <span className={styles.small}>
+                              {a.availability ? `${a.availability.currentStudents}/${a.availability.maxStudents ?? "—"}` : "Not set"}
+                            </span>
+                          </td>
+                          <td>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <Link href={assignHref(a.mentorUserId)} className={styles.greenButton}>
+                                Assign
+                              </Link>
+                              <button type="button" className={styles.manage} onClick={() => setAvailabilityFor(a)}>
+                                Availability
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                      {shownApproved.length === 0 && <EmptyRow cols={5} text={approvedQ ? "No approved mentors match." : "No approved mentors yet."} />}
+                    </tbody>
+                  </table>
+                </Section>
 
-          {!applicationsQuery.isError && applicationsQuery.hasNextPage && (
-            <div className={styles.pagination}>
-              <Button
-                variant="outline"
-                size="md"
-                onClick={() => void applicationsQuery.fetchNextPage()}
-                disabled={applicationsQuery.isFetchingNextPage}
-              >
-                {applicationsQuery.isFetchingNextPage ? "Loading…" : "Load more"}
-              </Button>
-            </div>
-          )}
-          {applicationsQuery.data?.pages.at(-1)?.hasNext &&
-            !applicationsQuery.data.pages.at(-1)?.nextCursor && (
-              <p role="status" className="px-6 pb-4 text-sm text-muted">
-                The API reports more applications but did not return a cursor to load them.
-              </p>
-            )}
-        </section>
+                <Section title="Sent Back & Rejected" tone="unassigned" query={otherQ} onQuery={setOtherQ}>
+                  <table className={styles.table}>
+                    <thead>
+                      <tr>
+                        <th>Mentor</th>
+                        <th>Status</th>
+                        <th>Feedback</th>
+                        <th>Reviewed</th>
+                        <th className={styles.thActions}>Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {shownOther.map((a) => (
+                        <tr key={a.id}>
+                          <td><Name a={a} /></td>
+                          <td>
+                            <span className={styles.tag}>{a.status === "ChangesRequested" ? "Changes requested" : humanize(a.status)}</span>
+                          </td>
+                          <td><span className={`${styles.small} line-clamp-2`}>{a.rejectionReason || "—"}</span></td>
+                          <td><span className={styles.small}>{shortDate(a.reviewedAt)}</span></td>
+                          <td>
+                            <Link href={reviewHref(a.mentorUserId)} className={styles.manage}>
+                              View
+                            </Link>
+                          </td>
+                        </tr>
+                      ))}
+                      {shownOther.length === 0 && <EmptyRow cols={5} text={otherQ ? "No applications match." : "None yet."} />}
+                    </tbody>
+                  </table>
+                </Section>
+              </div>
+            </>
+          );
+        }}
+      </QueryState>
 
-        <section className={styles.section} aria-label="Assigned Mentors">
-          <h2 className={`${styles.sectionHeader} ${styles.assigned}`}>Assigned Mentors</h2>
-          <EmptyState
-            title="Mentor directory isn't connected yet"
-            description="The documented API doesn't provide an admin list of assigned mentors or their program metrics."
-          />
-        </section>
-
-        <section className={styles.section} aria-label="Approved Mentor Applications">
-          <h2 className={`${styles.sectionHeader} ${styles.unassigned}`}>Approved Applications</h2>
-          <p className="px-6 text-sm text-muted">
-            These are approved applications, not a confirmed list of unassigned mentors. The API does not expose
-            existing program assignments.
-          </p>
-          <div className={styles.tableWrap}>
-            {applicationsQuery.isPending ? (
-              <LoadingState rows={3} />
-            ) : applicationsQuery.isError && !applicationsQuery.data ? (
-              <ErrorState
-                error={applicationsQuery.error}
-                title="Couldn't load mentor applications"
-                onRetry={() => void applicationsQuery.refetch()}
-                retrying={applicationsQuery.isFetching}
-              />
-            ) : visibleApproved.length === 0 ? (
-              <EmptyState
-                title={query.trim() ? "No results" : "No approved mentor applications"}
-                description={query.trim() ? "Try changing your search." : undefined}
-              />
-            ) : (
-              <table className={`${styles.table} ${styles.pendingTable}`}>
-                <thead>
-                  <tr>
-                    <th>Mentor</th>
-                    <th>Expertise</th>
-                    <th>Total Experience</th>
-                    <th>Approved Application</th>
-                    <th className={styles.thActions}>Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {visibleApproved.map((application) => (
-                    <tr key={application.id}>
-                      <td>
-                        <span className={styles.name}>{application.name}</span>
-                        <span className={styles.small}>{application.email}</span>
-                      </td>
-                      <td>
-                        <span className={styles.tags}>
-                          {application.expertise.length
-                            ? application.expertise.map((item) => (
-                                <span key={item.skill} className={styles.tag}>
-                                  {item.skill}
-                                </span>
-                              ))
-                            : "—"}
-                        </span>
-                      </td>
-                      <td>
-                        <span className={styles.small}>
-                          {application.experience} {application.experience === 1 ? "year" : "years"}
-                        </span>
-                      </td>
-                      <td>
-                        <span className={styles.small}>
-                          {new Date(application.submittedAt).toLocaleDateString("en", { timeZone: "UTC" })}
-                        </span>
-                      </td>
-                      <td className={styles.tdAction}>
-                        {canManagePrograms ? (
-                          <Link href={assignHref(application.mentorUserId)} className={styles.greenButton}>
-                            Assign to program
-                          </Link>
-                        ) : (
-                          <span className={styles.small} title="Requires MANAGE_PROGRAMS privilege">
-                            Requires program access
-                          </span>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-          </div>
-        </section>
-      </div>
+      {availabilityFor && (
+        <AvailabilityModal
+          mentorUserId={availabilityFor.mentorUserId}
+          name={availabilityFor.name}
+          current={availabilityFor.availability}
+          onClose={() => setAvailabilityFor(null)}
+          onSaved={() => {
+            toast.success(`${availabilityFor.name}'s availability was saved`);
+            setAvailabilityFor(null);
+          }}
+        />
+      )}
+      <Toaster />
     </div>
   );
 }

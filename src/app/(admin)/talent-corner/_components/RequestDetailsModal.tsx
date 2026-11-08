@@ -131,7 +131,7 @@ export function RequestDetailsModal({
         <p className="rounded-lg bg-slate-50 p-3.5 text-base leading-6 text-slate-900">{request.description}</p>
       </ModalSection>
 
-      <ModalSection title={`Role Requirements (${totalPositions(request)} total positions)`}>
+      <ModalSection title={`Role Requirements (${totalPositions(request)} total ${totalPositions(request) === 1 ? "position" : "positions"})`}>
         <ul className="flex flex-col gap-4">
           {request.roles.map((role) => (
             <li key={role.title} className="flex flex-col gap-3 rounded-lg border border-slate-100 p-4">
@@ -145,7 +145,7 @@ export function RequestDetailsModal({
                     {role.employment}
                   </Pill>
                   <Pill tone="primary" size="sm">
-                    {role.positions} Positions
+                    {role.positions} {role.positions === 1 ? "Position" : "Positions"}
                   </Pill>
                 </div>
               </div>
