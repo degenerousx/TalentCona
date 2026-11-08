@@ -3,6 +3,7 @@
 import { useId, useState } from "react";
 import { ImageIcon } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
+import { ErrorState } from "@/components/ui/States";
 import { cn } from "@/lib/cn";
 import { Initial } from "./shared";
 import type { Member } from "./data";
@@ -65,11 +66,22 @@ function ImageDrop({ id, name, onChange }: { id: string; name?: string; onChange
   );
 }
 
-function ModalActions({ formId, submitLabel, onCancel }: { formId: string; submitLabel: string; onCancel: () => void }) {
+function ModalActions({
+  formId,
+  submitLabel,
+  onCancel,
+  pending = false,
+}: {
+  formId: string;
+  submitLabel: string;
+  onCancel: () => void;
+  pending?: boolean;
+}) {
   return (
     <div className="flex justify-end gap-3">
       <button
         type="button"
+        disabled={pending}
         onClick={onCancel}
         className="h-11 rounded-lg border border-gray-300 px-6 text-sm leading-5 font-semibold text-gray-700 hover:bg-gray-50"
       >
@@ -78,6 +90,7 @@ function ModalActions({ formId, submitLabel, onCancel }: { formId: string; submi
       <button
         type="submit"
         form={formId}
+        disabled={pending}
         className="h-11 rounded-lg bg-primary px-6 text-sm leading-5 font-semibold text-white hover:bg-primary/90"
       >
         {submitLabel}
@@ -164,10 +177,14 @@ export function ChannelFormModal({
   initial,
   onClose,
   onSave,
+  pending = false,
+  error,
 }: {
   initial?: ChannelDraft;
   onClose: () => void;
   onSave: (draft: ChannelDraft) => void;
+  pending?: boolean;
+  error?: unknown;
 }) {
   const formId = useId();
   const [name, setName] = useState(initial?.name ?? "");
@@ -182,9 +199,10 @@ export function ChannelFormModal({
       titleClassName="text-gray-900"
       onClose={onClose}
       footer={
-        <ModalActions formId={formId} onCancel={onClose} submitLabel={editing ? "Update Channel" : "Create Channel"} />
+        <ModalActions formId={formId} onCancel={onClose} pending={pending} submitLabel={editing ? "Update Channel" : "Create Channel"} />
       }
     >
+      {error ? <ErrorState error={error} title="Couldn't save channel" /> : null}
       <form
         id={formId}
         className="flex flex-col gap-4"
@@ -224,12 +242,16 @@ export function ManageMemberModal({
   onToggleMute,
   onToggleSuspend,
   onRemove,
+  pending = false,
+  error,
 }: {
   member: Member;
   onClose: () => void;
   onToggleMute: () => void;
   onToggleSuspend: () => void;
   onRemove: () => void;
+  pending?: boolean;
+  error?: unknown;
 }) {
   const suspended = member.status === "suspended";
   return (
@@ -241,9 +263,11 @@ export function ManageMemberModal({
           <p className="truncate text-sm leading-5 text-gray-500">{member.email}</p>
         </div>
       </div>
+      {error ? <ErrorState error={error} title="Couldn't update member" /> : null}
       <div className="flex flex-col gap-2">
         <button
           type="button"
+          disabled={pending}
           onClick={onToggleMute}
           className={cn(memberAction, "border border-[#ff8d28] text-[#ff8d28] hover:bg-orange-50")}
         >
@@ -251,15 +275,63 @@ export function ManageMemberModal({
         </button>
         <button
           type="button"
+          disabled={pending}
           onClick={onToggleSuspend}
           className={cn(memberAction, "bg-[#ff8d28] text-white hover:bg-[#ff8d28]/90")}
         >
           {suspended ? "Reinstate Member" : "Suspend Member"}
         </button>
-        <button type="button" onClick={onRemove} className={cn(memberAction, "bg-danger text-white hover:bg-danger/90")}>
+        <button type="button" onClick={onRemove} disabled={pending} className={cn(memberAction, "bg-danger text-white hover:bg-danger/90")}>
           Remove from Community
         </button>
       </div>
+    </Modal>
+  );
+}
+
+export function JoinRequestRejectModal({
+  name,
+  onClose,
+  onReject,
+  pending = false,
+  error,
+}: {
+  name: string;
+  onClose: () => void;
+  onReject: (feedback: string) => void;
+  pending?: boolean;
+  error?: unknown;
+}) {
+  const formId = useId();
+  const [feedback, setFeedback] = useState("");
+
+  return (
+    <Modal
+      open
+      size="md"
+      title={`Reject ${name}'s request`}
+      titleClassName="text-gray-900"
+      onClose={onClose}
+      footer={<ModalActions formId={formId} onCancel={onClose} pending={pending} submitLabel="Reject Request" />}
+    >
+      {error ? <ErrorState error={error} title="Couldn't reject join request" /> : null}
+      <form
+        id={formId}
+        onSubmit={(event) => {
+          event.preventDefault();
+          onReject(feedback.trim());
+        }}
+        className="flex flex-col gap-2"
+      >
+        <label htmlFor={`${formId}-feedback`} className="text-sm text-gray-900">Feedback</label>
+        <TextArea
+          id={`${formId}-feedback`}
+          required
+          value={feedback}
+          onChange={(event) => setFeedback(event.target.value)}
+          placeholder="Explain why this request is being rejected"
+        />
+      </form>
     </Modal>
   );
 }
