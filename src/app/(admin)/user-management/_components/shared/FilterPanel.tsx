@@ -5,7 +5,7 @@ import { CalendarIcon, CheckboxIcon, ChevronDownBoldIcon, FilterIcon, SearchIcon
 import { EMPTY_FILTERS, type StudentFilters } from "../data/studentFilters";
 import styles from "./FilterPanel.module.css";
 
-type Options = Record<"programs" | "statuses" | "methods" | "laptop" | "instructors" | "advisors", string[]>;
+type Options = Record<"programs" | "statuses" | "methods" | "laptop", string[]>;
 type ListKey = keyof Options;
 
 export type SelectProps = {
@@ -316,7 +316,7 @@ export default function FilterPanel({
       {select("statuses", "Status", "All Statuses")}
       {select("methods", "Method of Payment", "All Methods")}
       <RangeField
-        label="Amount Paid"
+        label="Amount Paid (₦)"
         type="number"
         from={draft.amountFrom}
         to={draft.amountTo}
@@ -324,8 +324,6 @@ export default function FilterPanel({
         onTo={(v) => set("amountTo", v)}
       />
       {select("laptop", "Laptop Status", "All Statuses")}
-      {select("instructors", "Instructor", "All Instructors", "Search program instructors...")}
-      {select("advisors", "Program Advisor", "All Program Advisors", "Search program advisors...")}
     </FilterDrawer>
   );
 }

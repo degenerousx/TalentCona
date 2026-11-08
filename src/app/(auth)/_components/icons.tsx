@@ -46,6 +46,16 @@ export function EyeOpenIcon() {
 }
 
 /** Material Design "check" (mdi), 24px white. */
+/** Envelope for the "Check your email" state; same line weight as the eye icons. */
+export function MailIcon() {
+  return (
+    <svg width="36" height="36" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <rect x="3" y="5" width="18" height="14" rx="2.5" stroke="#FFFFFF" strokeWidth="1.6" />
+      <path d="m4 7.5 6.84 5.06a2 2 0 0 0 2.32 0L20 7.5" stroke="#FFFFFF" strokeWidth="1.6" strokeLinecap="round" />
+    </svg>
+  );
+}
+
 export function CheckIcon() {
   return (
     <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">

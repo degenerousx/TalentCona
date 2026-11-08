@@ -226,6 +226,17 @@
   background: #fafafa;
 }
 
+/* Long names and emails end in "…" (full text on hover) instead of running into Program. */
+.table td.tdStudent {
+  overflow: hidden;
+}
+
+.name,
+.email {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .name {
   display: block;
   font-size: 16px;
@@ -306,19 +317,15 @@
   color: #1e2939;
 }
 
-.person,
-.unassigned,
+.joined,
 .manage {
   font-size: 16px;
   line-height: 24px;
 }
 
-.person {
+.joined {
+  white-space: nowrap;
   color: #101828;
-}
-
-.unassigned {
-  color: #f44336;
 }
 
 .manage {

@@ -1,10 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "./AppIcon";
 import { NAV_ITEMS } from "@/config/navigation";
+import { logout } from "@/lib/auth";
+import { can } from "@/lib/permissions";
+import { useSession } from "@/lib/session";
 
 // Logout icon exported from Figma (library icon "Icon=Logout", not on Iconify).
 const LOGOUT_ICON = {
@@ -15,7 +18,10 @@ const LOGOUT_ICON = {
 
 export default function Sidebar() {
   const pathname = usePathname();
+  const router = useRouter();
+  const session = useSession();
   const [collapsed, setCollapsed] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
   const activeRef = useRef<HTMLElement | null>(null);
   // Callback ref so the same ref works for both the <Link> and <div> branches.
   const setActiveRef = (el: HTMLElement | null) => {
@@ -47,7 +53,8 @@ export default function Sidebar() {
     >
       {/* Menu scrolls on short screens; Logout below stays fixed at the bottom. */}
       <nav ref={navRef} className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-5 scrollbar-thin">
-        {NAV_ITEMS.map((item) => {
+        {/* Only modules this admin has the privilege for (pages are blocked too — see RequirePrivilege). */}
+        {NAV_ITEMS.filter((item) => !item.privilege || can(session, item.privilege)).map((item) => {
           const active = pathname.startsWith(item.href);
           const className = `flex h-14 shrink-0 items-center gap-4 rounded-lg px-4 text-base transition-colors ${
             collapsed ? "justify-center" : ""
@@ -90,15 +97,23 @@ export default function Sidebar() {
       </nav>
 
       <div className="shrink-0 px-5 pt-6">
-        <Link
-          href="/sign-in"
-          className={`flex h-14 w-full items-center gap-4 rounded-lg bg-danger px-4 text-base text-white ${
+        <button
+          type="button"
+          disabled={loggingOut}
+          onClick={async () => {
+            setLoggingOut(true);
+            // Never throws: the local session is cleared even if the server can't be
+            // reached, and the sign-in page then says so.
+            await logout();
+            router.replace("/sign-in");
+          }}
+          className={`flex h-14 w-full items-center gap-4 rounded-lg bg-danger px-4 text-base text-white disabled:opacity-70 ${
             collapsed ? "justify-center" : ""
           }`}
         >
           <Icon icon={LOGOUT_ICON} className="size-6 shrink-0" />
           {!collapsed && <span>Logout</span>}
-        </Link>
+        </button>
       </div>
 
       <button
