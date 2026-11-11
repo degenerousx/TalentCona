@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { Icon } from "./AppIcon";
 import { NAV_ITEMS } from "@/config/navigation";
 import { logout } from "@/lib/auth";
-import { can } from "@/lib/permissions";
+import { can, isProgramAdvisor } from "@/lib/permissions";
 import { useSession } from "@/lib/session";
 
 // Logout icon exported from Figma (library icon "Icon=Logout", not on Iconify).
@@ -54,7 +54,10 @@ export default function Sidebar() {
       {/* Menu scrolls on short screens; Logout below stays fixed at the bottom. */}
       <nav ref={navRef} className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-5 scrollbar-thin">
         {/* Only modules this admin has the privilege for (pages are blocked too — see RequirePrivilege). */}
-        {NAV_ITEMS.filter((item) => !item.privilege || can(session, item.privilege)).map((item) => {
+        {NAV_ITEMS.filter(
+          (item) =>
+            (!item.privilege || can(session, item.privilege)) && (!item.advisorsOnly || isProgramAdvisor(session)),
+        ).map((item) => {
           const active = pathname.startsWith(item.href);
           const className = `flex h-14 shrink-0 items-center gap-4 rounded-lg px-4 text-base transition-colors ${
             collapsed ? "justify-center" : ""

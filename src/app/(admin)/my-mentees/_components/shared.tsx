@@ -37,9 +37,11 @@ export function FinalProjectBadge({ status }: { status: FinalProjectStatus }) {
         "rounded-lg px-2 py-0.5 text-xs leading-4",
         status === "Pending Review"
           ? "bg-[#ffc107] text-white"
-          : status === "Not Started"
-            ? "border border-gray-300 text-slate-900"
-            : "bg-green-100 text-green-800",
+          : status === "Graded"
+            ? "bg-green-100 text-green-800"
+            : status === "In Progress"
+              ? "bg-blue-50 text-primary"
+              : "border border-gray-300 text-slate-900",
       )}
     >
       {status}

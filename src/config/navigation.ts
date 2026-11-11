@@ -18,18 +18,22 @@ export type NavItem = {
   /**
    * Privilege needed to see the item AND open any page under `href` (enforced
    * in the admin layout by RequirePrivilege). Omitted = every admin.
-   * My Mentees and Sessions have no matching privilege in the backend catalog —
-   * confirm with the backend who should see them.
    */
   privilege?: Privilege;
+  /**
+   * Only for Program Advisors (`isProgramAdvisor` in src/lib/permissions.ts) —
+   * My Mentees and Sessions, which have no privilege in the backend catalog.
+   * Enforced the same way as `privilege` (team lead, 2026-11-11).
+   */
+  advisorsOnly?: boolean;
 };
 
 export const NAV_ITEMS: NavItem[] = [
   { label: "Dashboard", href: "/dashboard", icon: "material-symbols:dashboard-outline", enabled: true },
   { label: "User Management", href: "/user-management", icon: "solar:user-linear", enabled: true, privilege: "MANAGE_USERS" },
   { label: "Admin Management", href: "/admin-management", icon: "mingcute:user-star-line", enabled: true, privilege: "MANAGE_ADMINS" },
-  { label: "My Mentees", href: "/my-mentees", icon: "lucide:calendar", enabled: true },
-  { label: "Sessions", href: "/sessions", icon: "simple-icons:codementor", enabled: true },
+  { label: "My Mentees", href: "/my-mentees", icon: "lucide:calendar", enabled: true, advisorsOnly: true },
+  { label: "Sessions", href: "/sessions", icon: "simple-icons:codementor", enabled: true, advisorsOnly: true },
   { label: "Admissions & Routing", href: "/admissions-routing", icon: "carbon:task-complete", enabled: true, privilege: "MANAGE_ADMISSIONS_ROUTING" },
   { label: "Manage Programs", href: "/manage-programs", icon: "mynaui:academic-hat", enabled: true, privilege: "MANAGE_PROGRAMS" },
   { label: "Talent Corner", href: "/talent-corner", icon: "mingcute:sparkles-line", enabled: true, privilege: "MANAGE_TALENT_COMPANY_REQUESTS" },

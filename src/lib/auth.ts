@@ -78,6 +78,7 @@ function toAdminInfo(admin: Partial<AdminInfo> | undefined): AdminInfo {
     privileges: admin?.privileges ?? [],
     mfaEnabled: admin?.mfaEnabled,
     mfaEnrolledAt: admin?.mfaEnrolledAt,
+    isProgramAdvisor: admin?.isProgramAdvisor,
   };
 }
 
