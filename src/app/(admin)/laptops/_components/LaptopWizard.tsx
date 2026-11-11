@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { ArrowLeft, ChevronDown, ImageIcon } from "lucide-react";
 import { ErrorState, LoadingState } from "@/components/ui/States";
 import { cn } from "@/lib/cn";
-import { useProgramOptions, type ImageChange } from "./api";
+import { useProgramOptions, type DuplicateLaptop, type ImageChange } from "./api";
 import { brands, processors, type LaptopDraft, type LaptopStatus, type StorageType } from "./data";
 
 /**
@@ -201,6 +201,7 @@ export function LaptopWizard({
   onSave,
   saving,
   error,
+  duplicate,
 }: {
   mode: "create" | "edit";
   initial: LaptopDraft;
@@ -211,11 +212,14 @@ export function LaptopWizard({
   saving: boolean;
   /** Backend message from the last failed save. */
   error?: string;
+  /** The existing listing the last save was refused for matching exactly. */
+  duplicate?: DuplicateLaptop;
 }) {
   const router = useRouter();
   const [step, setStep] = useState(0);
   const [draft, setDraft] = useState(initial);
   const [draftError, setDraftError] = useState(false);
+  const [coverError, setCoverError] = useState(false);
   const [image, setImage] = useState<ImageChange>();
   const last = step === steps.length - 1;
   const title = mode === "create" ? "Add Laptop" : "Edit Laptop";
@@ -244,10 +248,18 @@ export function LaptopWizard({
     !draft.programIds.length && "Programs suitable for",
   ].filter((f): f is string => Boolean(f));
 
+  // Publishing also needs a cover image (staging, 2026-11-11: a laptop with every
+  // spec but no image is refused with a bare "Laptop cannot be published.").
+  const hasCover = image ? "file" in image : !!draft.cover;
+
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     if (step === 0 && missing.length) {
       setDraftError(true);
+      return;
+    }
+    if (last && !hasCover) {
+      setCoverError(true);
       return;
     }
     if (last) finish(true);
@@ -352,7 +364,7 @@ export function LaptopWizard({
                   />
                 )}
               </Field>
-              <Field label="Cover Image">
+              <Field label="Cover Image (required to publish)">
                 {(id) => <CoverDrop id={id} saved={draft.cover} change={image} onChange={setImage} />}
               </Field>
               <fieldset className="flex flex-col gap-2">
@@ -467,7 +479,25 @@ export function LaptopWizard({
             To save, fill in: {missing.join(", ")}.
           </p>
         )}
-        {error && (
+        {coverError && !hasCover && (
+          <p role="alert" className="rounded-lg bg-red-50 px-4 py-2 text-sm text-red-700">
+            {status === "Published" ? "A published laptop needs a cover image." : "To publish, add a cover image."}{" "}
+            <button type="button" onClick={() => setStep(0)} className="font-semibold underline">
+              Go to Basic Details
+            </button>
+            {secondaryLabel && ` or use ${secondaryLabel} to keep it without one.`}
+          </p>
+        )}
+        {duplicate && (
+          <p role="alert" className="rounded-lg bg-red-50 px-4 py-2 text-sm text-red-700">
+            This laptop already exists ({duplicate.status.toLowerCase()}): every detail matches{" "}
+            <Link href={`/laptops/${duplicate.id}/edit`} className="font-semibold underline">
+              {duplicate.label}
+            </Link>
+            . Change something, or edit that listing instead.
+          </p>
+        )}
+        {error && !duplicate && (
           <p role="alert" className="rounded-lg bg-red-50 px-4 py-2 text-sm text-red-700">
             {error}
           </p>

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { LoadingState, QueryState } from "@/components/ui/States";
-import { PartialSaveError, useLaptop, useSaveLaptop } from "./api";
+import { DuplicateLaptopError, PartialSaveError, useLaptop, useSaveLaptop } from "./api";
 import { emptyDraft, toDraft } from "./data";
 import { LaptopWizard } from "./LaptopWizard";
 
@@ -20,6 +20,7 @@ export function AddLaptop() {
       status={createdId ? "Draft" : undefined}
       saving={save.isPending}
       error={save.error?.message}
+      duplicate={save.error instanceof DuplicateLaptopError ? save.error.match : undefined}
       onSave={(draft, publish, image) =>
         save.mutateAsync({ id: createdId, draft, publish, status: "Draft", image }).catch((err) => {
           if (err instanceof PartialSaveError) setCreatedId(err.laptopId);
@@ -45,6 +46,7 @@ export function EditLaptop({ id }: { id: string }) {
           status={l.status}
           saving={save.isPending}
           error={save.error?.message}
+          duplicate={save.error instanceof DuplicateLaptopError ? save.error.match : undefined}
           onSave={(draft, publish, image) => save.mutateAsync({ id: l.id, draft, publish, status: l.status, image })}
         />
       )}

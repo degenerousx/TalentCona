@@ -52,9 +52,25 @@ Mapping notes (all in `api.ts`): `name` ↔ device name, `memory` ↔ RAM,
 - **Blank spec fields are left out of the PATCH**, because the backend rejects
   `""` (`400 resolution should not be empty`). So a spec can't be cleared
   once it has been set; ask the backend whether it should accept `null` for that.
-- **Publishing needs every spec field.** The backend answers an incomplete
-  laptop with `400 Laptop cannot be published` and no reason, so the form makes
-  all spec fields required to publish (drafts may leave them blank). Confirmed
-  on staging: a draft missing screen size / resolution / OS was refused and
-  published once they were filled in. Ask the backend to name the missing
-  field in that error.
+- **Publishing needs every spec field and a cover image.** The backend answers
+  an incomplete laptop with `400 Laptop cannot be published` and no reason, so
+  the form makes all spec fields required to publish (drafts may leave them
+  blank) and blocks Publish without a cover image, pointing back to Basic
+  Details. Confirmed on staging 2026-11-11: a draft with every spec but no image
+  was refused, and published once an image was attached (earlier, specs alone
+  were enough). If the backend still refuses, the form says what publishing
+  needs instead of the bare message. Ask the backend to name the missing field
+  in that error.
+- **No stock quantity** (QA, 2026-11-11). The laptop endpoints have no stock
+  field: staging rejects `stockQuantity`, `quantity`, `stock`, `unitsInStock`,
+  `quantityInStock`, `inventoryCount` and `availableUnits` with "This form has a
+  field we don't recognize". Needs the backend to add one first.
+- **Exact duplicates are refused in the form** (QA, 2026-11-11). Before saving,
+  `findDuplicate` in `api.ts` compares the form with every listing (fresh list,
+  any status): same brand, model, device name, price and every spec — ignoring
+  case and extra spaces — is a duplicate, and the form links to the existing
+  listing instead of saving. Programs and the cover image don't count. The
+  backend doesn't check this itself; asked it to (e.g. a 409 with the match).
+- **Brand is a fixed list on the backend**: creating with a brand outside it is
+  refused with "Choose one of the available options." (staging, 2026-11-11). The
+  form's `brands` list should match the backend's; ask for the exact list.
