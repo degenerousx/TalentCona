@@ -55,9 +55,17 @@ Every response, success or failure, uses the same shape:
 Unwrap `data` in one place (the API client). Always surface `meta.requestId` in
 error logs — the backend can find the exact request with it.
 
-**Known inconsistency:** `/auth/login` returns `error.code: "Unauthorized"`, but
-other endpoints return `error.code: "HTTP_401"` for the same condition. Don't
-branch on `error.code` for auth until the backend makes it consistent.
+**Error codes are normalised in `ApiError`:** `/auth/login` returns
+`error.code: "Unauthorized"` where other endpoints return `"HTTP_401"` for the
+same condition, so `api.ts` turns any HTTP reason-phrase code ("Unauthorized",
+"Bad Request", …) into `HTTP_<status>`. Specific codes such as
+`PROGRAM_PUBLISH_BLOCKED` are kept. Prefer branching on `status` anyway.
+
+**Deactivated admins at sign-in:** the response isn't documented. The sign-in
+form shows its own message ("This account has been deactivated…") for a 403 or
+a message mentioning deactivated / inactive / suspended / disabled. If the
+backend answers a deactivated login with a plain 401 "Invalid credentials", it
+can't be told apart from a wrong password.
 
 Pagination is **not consistent** — check each endpoint's example response:
 cursor (`?cursor=&limit=` → `{ items, limit, hasNext, nextCursor }`, e.g.
@@ -137,6 +145,15 @@ Login (x-client-app: admin)
               → full token
 ```
 
+**Signed-in admins can turn MFA on themselves** (verified on staging
+2026-10-24): `enrollment/begin` with no body and `enrollment/complete { code }`
+accept the normal session token in place of `mfaChallengeToken`. That is the
+"Two-factor authentication" section of My Profile (click the header avatar →
+`src/components/layout/ProfileButton.tsx`). There is no admin endpoint to turn
+it off — a super admin can only reset it (Admin Management). Tested end to end
+by the team lead on 2026-10-24 with the MFA test account. A wrong code is
+`401 "Invalid authentication code"`.
+
 After MFA the token carries `adminMfa: "complete"` and `mfaStepUpAt`.
 `POST /auth/admin/mfa/step-up { code }` re-stamps `mfaStepUpAt` for
 re-confirming identity before sensitive actions.
@@ -157,9 +174,26 @@ The portal does not call the backend cross-origin — see the proxy note under
 *Integration status*. Third-party-cookie blocking (Safari, incognito) would
 break a direct cross-origin refresh cookie even with `SameSite=None`.
 
-**Backend issue (report it):** an old refresh cookie still works after it has
-been rotated (reusing it returned 200). Rotation doesn't revoke the previous
-token, so a stolen refresh token stays valid for its full 7 days.
+**Rotation revokes the old refresh token** (backend fix, verified on staging
+2026-10-20): reusing a rotated cookie returns 401 "Invalid refresh token"; the
+new cookie keeps working. Earlier, reuse returned 200.
+
+Because of that, tabs that refresh at the same moment would sign each other
+out (1 of 3 simultaneous refreshes succeeded in testing). `refreshAccessToken`
+in `src/lib/api.ts` takes a Web Lock (`tc:auth-refresh`) so tabs take turns;
+with it, 3 of 3 succeed. Tabs still never refresh each other — a background
+tab only refreshes when it's used.
+
+Verified on staging 2026-10-20:
+
+- **Logout ends the session server-side** — afterwards both the refresh cookie
+  and the access token return 401.
+- **`rememberMe`**: `false` → the refresh cookie is a session cookie (gone when
+  the browser closes); `true` → `Max-Age` 7 days.
+- **Emails are case-sensitive at login**: the test admin's email in capitals
+  returns 401. Stored admin emails are lowercase, so `src/lib/auth.ts`
+  lowercases the email for login and forgot-password (`normaliseEmail`).
+  Asked the backend to match case-insensitively; remove it once they do.
 
 ### Token lifetimes
 
@@ -225,7 +259,9 @@ Built — see the files for details:
 | Login / MFA / step-up / logout calls | `src/lib/auth.ts` |
 | Same-origin proxy to the backend | `next.config.ts` rewrites (`/auth/*`, `/api/*`; `API_URL` env) |
 | Route protection | `src/components/layout/AuthGate.tsx` in `(admin)/layout.tsx` |
-| MFA screen (verify + QR enrolment) | `/verify-identity` → `(auth)/_components/MfaForm.tsx` |
+| MFA screen (verify + QR enrolment) | `/verify-identity` → `(auth)/_components/MfaForm.tsx`; shared QR / code-box parts in `src/components/mfa/` |
+| My Profile + turn on MFA | Header avatar → `src/components/layout/ProfileButton.tsx` |
+| Accept an admin invite (set password) | `/accept-invite?token=` → `(auth)/_components/AcceptInviteForm.tsx` — invite emails link here (backend sets the base URL; tested 2026-10-23). Password reset emails use `/reset-password?token=` the same way |
 | TanStack Query provider | `src/components/providers/QueryProvider.tsx` |
 | Privileges: `can`, `useCan`, `<Can>`, `PRIVILEGES` | `src/lib/permissions.ts` |
 | Sidebar + page gating by privilege | `privilege` on each item in `src/config/navigation.ts`; `RequirePrivilege` in `(admin)/layout.tsx` |
@@ -248,18 +284,34 @@ Decisions that differ from the original plan:
   cookie doesn't reach page paths.
 - Validation errors (400) send `error.message` as an **array**; `ApiError`
   joins it into one string.
+- **Auth forms never submit before the JavaScript loads** (2026-10-21). A
+  sign-in clicked before hydration was submitted by the browser as a GET and put
+  the email and password in the URL. All four auth forms now use
+  `method="post"` and keep the submit button disabled until hydrated
+  (`useHydrated` in `(auth)/_components`); the sign-in page also strips
+  `email` / `password` from its URL if they're there. Any new form with a
+  password must do the same.
 - **Idle timeout: 15 minutes, no warning** (team decision) —
   `src/components/layout/IdleTimeout.tsx`. Activity in any tab counts for all
-  tabs (BroadcastChannel); timeout = full logout, sign-in shows why, and
-  `?next=` returns the admin to the same page. `NEXT_PUBLIC_IDLE_TIMEOUT_MINUTES`
+  tabs (BroadcastChannel); timeout = full logout and `?next=` returns the admin to the same page. `NEXT_PUBLIC_IDLE_TIMEOUT_MINUTES`
   shortens it for local testing only.
+- **Sign-in shows no sign-out messages** (team lead, 2026-10-22): after an idle
+  timeout or a logout whose server call failed, the admin just sees the normal
+  sign-in page — no "15 minutes of inactivity" or "signed out on this tab" notes.
+- **No network ≠ signed out** (2026-10-23). Every failed connection is an
+  `ApiError` with status 0 ("Couldn't reach the server…"), including a 5xx
+  from our own proxy without the backend's envelope (backend unreachable).
+  `refreshAccessToken` clears the session only when the backend refuses the
+  cookie (4xx except 429); a network failure or 5xx keeps the session and fails
+  the request instead. A first load that can't refresh shows "Can't reach the
+  server" with Try again (`AuthGate`) rather than sending the admin to sign-in.
 - **Cross-tab sign-out:** any logout (by hand or idle) broadcasts to the other
   tabs, which clear their session immediately without another server call
   (`listenForSignOut` in `src/lib/auth.ts`, started by `AuthGate`).
 - **Sign-out marker in `sessionStorage`** (`tc:signed-out`, `src/lib/auth.ts`):
   after a logout, that tab never resumes from the refresh cookie on its own
   (Back, reload, sign-in page) — the cookie may still be valid if the logout
-  request failed. Status word only, no token or personal data; cleared on login.
+  request failed. A flag only, no token or personal data; cleared on login.
   Logout also renews an expired access token once and retries, since
   `/auth/logout` needs a valid one.
 
@@ -296,8 +348,10 @@ Browser-only — not from Server Components.
   case-insensitive filesystems (Windows/macOS).
 - `cn()` from `@/lib/cn`. Design tokens in `src/app/globals.css` — use
   `bg-primary`, `text-heading` etc., not hex values.
-- Keep each module's `data.ts` after integration — they become test fixtures
-  and mock-server data.
+- After integration, a module's `data.ts` keeps only its UI types (and small
+  UI constants such as status colours or an empty form). Delete the mock data
+  once the screens read the API — no sample records left behind (team lead,
+  2026-10-22).
 - Map API enums to UI enums **in the API layer**, never in components.
 - Every list needs loading / error / empty states — use `QueryState` (and
   `LoadingState` / `ErrorState` / `EmptyState`) from `src/components/ui/States.tsx`.

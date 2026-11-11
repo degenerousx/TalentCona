@@ -1,11 +1,6 @@
-import Link from "next/link";
 import { StarIcon } from "@/components/icons";
-import { STUDENTS } from "../data/students";
 import { DEFAULT_MENTEES, type MentorProfile } from "../data/mentors";
 import styles from "./MentorPerformance.module.css";
-
-/** Mentee names link to their student profile when one exists. */
-const studentIdOf = (name: string) => STUDENTS.find((s) => s.name === name)?.id;
 
 export default function MentorPerformance({ mentor }: { mentor: MentorProfile }) {
   const mentees = mentor.mentees ?? DEFAULT_MENTEES;
@@ -38,31 +33,22 @@ export default function MentorPerformance({ mentor }: { mentor: MentorProfile })
       <div className={styles.listWrap}>
         {mentees.length > 0 ? (
           <ul className={styles.list}>
-            {mentees.map((m) => {
-              const id = studentIdOf(m.name);
-              return (
-                <li key={m.name} className={styles.mentee}>
-                  <div className={styles.who}>
-                    <span className={styles.avatar} aria-hidden="true">
-                      {m.name.trim().charAt(0).toUpperCase()}
-                    </span>
-                    <div className={styles.text}>
-                      {id ? (
-                        <Link href={`/user-management/${id}`} className={`${styles.name} ${styles.nameLink}`}>
-                          {m.name}
-                        </Link>
-                      ) : (
-                        <span className={styles.name}>{m.name}</span>
-                      )}
-                      <span className={styles.meta}>Progress: {m.progress}%</span>
-                    </div>
-                  </div>
-                  <span className={styles.meta}>
-                    Last session: <time dateTime={m.lastSession}>{m.lastSession}</time>
+            {mentees.map((m) => (
+              <li key={m.name} className={styles.mentee}>
+                <div className={styles.who}>
+                  <span className={styles.avatar} aria-hidden="true">
+                    {m.name.trim().charAt(0).toUpperCase()}
                   </span>
-                </li>
-              );
-            })}
+                  <div className={styles.text}>
+                    <span className={styles.name}>{m.name}</span>
+                    <span className={styles.meta}>Progress: {m.progress}%</span>
+                  </div>
+                </div>
+                <span className={styles.meta}>
+                  Last session: <time dateTime={m.lastSession}>{m.lastSession}</time>
+                </span>
+              </li>
+            ))}
           </ul>
         ) : (
           <p className={styles.none}>No mentees assigned yet.</p>

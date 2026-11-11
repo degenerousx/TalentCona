@@ -189,7 +189,7 @@
 
 /* Browsers round the 1.78px border down, so pin the design's height for the open card too. */
 .programOn {
-  min-height: 111.56px;
+  min-height: 79.56px;
 }
 
 .programHead {
@@ -327,7 +327,7 @@
 }
 
 .assignButton {
-  width: 95px;
+  width: auto;
   padding: 7px 24px;
   background: #00c853;
   border: 0;
@@ -342,6 +342,11 @@
 .assignButton:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+}
+
+.pagination {
+  display: flex;
+  justify-content: center;
 }
 
 .srOnly {

@@ -5,7 +5,7 @@ import Link from "next/link";
 import { Award, BookOpen, ChevronLeft, ChevronRight, CircleCheck, Clock, FileText, Flag, TrendingUp } from "lucide-react";
 import { buttonClasses } from "@/components/ui/Button";
 import { cn } from "@/lib/cn";
-import type { Assessment } from "./data";
+import type { Assessment, OptionKey } from "./data";
 
 /**
  * Admin preview of the learner's module test (Figma 293:17832 – 293:18221):
@@ -110,8 +110,8 @@ function Test({ assessment, backHref }: { assessment: Assessment; backHref: stri
         <CircleCheck aria-hidden className="size-12 text-green-600" />
         <h1 className="text-2xl leading-8 text-neutral-950">Test submitted</h1>
         <p className="text-base leading-6 text-gray-600">
-          {answered} of {questions.length} questions answered{left <= 0 && " — time ran out"}. Written answers are
-          graded by a mentor.
+          {answered} of {questions.length} questions answered{left <= 0 && " — time ran out"}. This is a preview —
+          nothing was recorded.
         </p>
         <Link href={backHref} className={buttonClasses({})}>
           Back to Program
@@ -237,14 +237,41 @@ function Test({ assessment, backHref }: { assessment: Assessment; backHref: stri
                 <Flag aria-hidden className="size-4" fill={flags[q.id] ? "currentColor" : "none"} />
               </button>
             </div>
-            <textarea
-              aria-labelledby="question-prompt"
-              value={answers[q.id] ?? ""}
-              onChange={(e) => setAnswers({ ...answers, [q.id]: e.target.value })}
-              placeholder="Type your answer here..."
-              rows={3}
-              className="w-full resize-y rounded-lg border border-gray-200 px-3 py-2 text-sm leading-5 placeholder:text-[#717182] focus:border-primary focus:outline-none"
-            />
+            {q.options ? (
+              <fieldset aria-labelledby="question-prompt" className="flex flex-col gap-2">
+                {(Object.entries(q.options) as [OptionKey, string][]).map(([key, text]) => {
+                  const chosen = answers[q.id] === key;
+                  return (
+                    <label
+                      key={key}
+                      className={cn(
+                        "flex cursor-pointer items-center gap-3 rounded-lg border px-4 py-3 text-sm leading-5",
+                        chosen ? "border-primary bg-primary-soft text-primary" : "border-gray-200 text-neutral-950 hover:bg-gray-50",
+                      )}
+                    >
+                      <input
+                        type="radio"
+                        name={`question-${q.id}`}
+                        value={key}
+                        checked={chosen}
+                        onChange={() => setAnswers({ ...answers, [q.id]: key })}
+                        className="size-4 accent-primary"
+                      />
+                      <span className="font-medium">{key}.</span> {text}
+                    </label>
+                  );
+                })}
+              </fieldset>
+            ) : (
+              <textarea
+                aria-labelledby="question-prompt"
+                value={answers[q.id] ?? ""}
+                onChange={(e) => setAnswers({ ...answers, [q.id]: e.target.value })}
+                placeholder="Type your answer here..."
+                rows={3}
+                className="w-full resize-y rounded-lg border border-gray-200 px-3 py-2 text-sm leading-5 placeholder:text-[#717182] focus:border-primary focus:outline-none"
+              />
+            )}
           </article>
 
           <div className="flex w-full max-w-[704px] justify-between gap-3">

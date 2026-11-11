@@ -1,5 +1,5 @@
 /**
- * Laptops — UI types, form options and fixtures for the Laptops module
+ * Laptops — UI types and form options for the Laptops module
  * (Figma section 293:29068). The API shapes and mapping live in `api.ts`.
  */
 
@@ -80,58 +80,3 @@ export const specChips = (l: Laptop) =>
   );
 
 export const formatNaira = (amount: number) => `₦${amount.toLocaleString("en-NG")}`;
-
-/** Test fixtures — the shape `toLaptop` in api.ts produces. */
-export const initialLaptops: Laptop[] = [
-  {
-    id: "dell-xps-13-plus",
-    brand: "Dell",
-    model: "XPS 13 Plus",
-    deviceName: "XPS 13 Plus — Graphite",
-    programIds: ["program-full-stack"],
-    amount: 1_285_000,
-    processor: "Intel Core i7-1360P",
-    ram: "16GB",
-    storage: "512GB",
-    storageType: "SSD",
-    screenSize: '13.4"',
-    resolution: "1920 × 1200",
-    os: "Windows 11 Pro",
-    status: "Published",
-    updated: "2024-02-16",
-  },
-  {
-    id: "apple-macbook-air-m2",
-    brand: "Apple",
-    model: "MacBook Air M2",
-    deviceName: "MacBook Air M2 — Midnight",
-    programIds: ["program-product-design"],
-    amount: 1_450_000,
-    processor: "Apple M2",
-    ram: "16GB",
-    storage: "512GB",
-    storageType: "SSD",
-    screenSize: '13.6"',
-    resolution: "2560 × 1664",
-    os: "macOS Sonoma",
-    status: "Draft",
-    updated: "2024-02-16",
-  },
-  {
-    id: "hp-elitebook-840-g9",
-    brand: "HP",
-    model: "EliteBook 840 G9",
-    deviceName: "EliteBook 840 G9 — Silver",
-    programIds: ["program-data-analysis"],
-    amount: 980_000,
-    processor: "Intel Core i7-1360P",
-    ram: "16GB",
-    storage: "512GB",
-    storageType: "SSD",
-    screenSize: '14"',
-    resolution: "1920 × 1200",
-    os: "Windows 11 Pro",
-    status: "Archived",
-    updated: "2024-02-16",
-  },
-];

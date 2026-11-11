@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError } from "@/lib/api";
+import { uploadMedia, type MediaAttachment } from "@/lib/media";
 import type { Laptop, LaptopDraft, LaptopStatus, ProgramOption, StorageType } from "./data";
 
 // ---- API shapes (from the Postman example responses) -----------------------
@@ -63,24 +64,7 @@ type UpdateBody = CreateBody & {
 };
 
 /** An uploaded Cloudinary file, as PATCH …/:id expects it. */
-type ImageAttachment = { publicId: string; url: string; mimeType: string; bytes: number };
-
-/** POST /media/sign-upload → everything Cloudinary needs to accept one upload. */
-type SignedUpload = {
-  apiKey: string;
-  timestamp: number;
-  signature: string;
-  folder: string;
-  publicId: string;
-  overwrite: boolean;
-  uploadType: string;
-  uploadUrl: string;
-  maxBytes: number;
-  allowedMimeTypes: string[];
-};
-
-/** Cloudinary's upload response — only the fields we use. */
-type CloudinaryUpload = { public_id: string; secure_url: string; bytes: number };
+type ImageAttachment = MediaAttachment;
 
 /** A change to the cover image, made alongside a save. */
 export type ImageChange = { file: File } | { remove: true };
@@ -158,56 +142,12 @@ async function fetchAll<T>(path: string): Promise<T[]> {
 // ---- Cover image upload -------------------------------------------------------
 
 /**
- * The `/media/sign-upload` purpose for laptop images. NOT in the docs' purpose
- * list — inferred from the image path in the "update laptop" example
- * (`talentcona/laptops/<laptopId>/image/…`). If the backend rejects it, the
- * save shows its message; confirm the name with the backend team.
+ * Upload a cover image for `laptopId` through the shared helper (sign, then
+ * straight to Cloudinary); the result is attached with the PATCH. The
+ * `LAPTOP_IMAGE` purpose was confirmed on staging on 2026-10-23.
  */
-const LAPTOP_IMAGE_PURPOSE = "LAPTOP_IMAGE";
-
-/**
- * Upload a cover image for `laptopId`: the backend signs the upload, the file
- * goes straight to Cloudinary, and the result is attached with a PATCH.
- *
- * The Cloudinary call can't go through api() — it's a third-party URL with a
- * form-data body — so this is the module's one direct fetch.
- */
-async function uploadLaptopImage(laptopId: string, file: File): Promise<ImageAttachment> {
-  const signed = await api<SignedUpload>("/media/sign-upload", {
-    method: "POST",
-    body: { purpose: LAPTOP_IMAGE_PURPOSE, context: { laptopId }, fileName: file.name, mimeType: file.type },
-  });
-  if (signed.allowedMimeTypes?.length && !signed.allowedMimeTypes.includes(file.type)) {
-    throw new Error(`The cover image must be one of: ${signed.allowedMimeTypes.join(", ")}.`);
-  }
-  if (signed.maxBytes && file.size > signed.maxBytes) {
-    throw new Error(`The cover image must be ${Math.floor(signed.maxBytes / 1024 / 1024)}MB or smaller.`);
-  }
-
-  // Exactly the fields the backend signed (plus file and api_key) — anything else breaks the signature.
-  const form = new FormData();
-  form.append("file", file);
-  form.append("api_key", signed.apiKey);
-  form.append("timestamp", String(signed.timestamp));
-  form.append("signature", signed.signature);
-  form.append("folder", signed.folder);
-  form.append("public_id", signed.publicId);
-  form.append("overwrite", String(signed.overwrite));
-  form.append("type", signed.uploadType);
-
-  let res: Response;
-  try {
-    res = await fetch(signed.uploadUrl, { method: "POST", body: form });
-  } catch {
-    throw new Error("Couldn't upload the cover image. Check your connection and try again.");
-  }
-  const json = (await res.json().catch(() => null)) as (CloudinaryUpload & { error?: { message?: string } }) | null;
-  if (!res.ok || !json?.secure_url) {
-    console.error(`[upload] Cloudinary → ${res.status}: ${json?.error?.message ?? res.statusText}`);
-    throw new Error(`Couldn't upload the cover image${json?.error?.message ? `: ${json.error.message}` : "."}`);
-  }
-  return { publicId: json.public_id, url: json.secure_url, mimeType: file.type, bytes: json.bytes };
-}
+const uploadLaptopImage = (laptopId: string, file: File) =>
+  uploadMedia({ purpose: "LAPTOP_IMAGE", context: { laptopId }, file });
 
 // ---- Query keys --------------------------------------------------------------
 

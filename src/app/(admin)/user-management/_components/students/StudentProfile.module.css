@@ -144,6 +144,11 @@ a.program:hover:not(.programSelected) {
   color: #193cb8;
 }
 
+.pillClosed {
+  background: #f3f4f6;
+  color: #364153;
+}
+
 .metric {
   font-weight: 500;
   font-size: 14px;

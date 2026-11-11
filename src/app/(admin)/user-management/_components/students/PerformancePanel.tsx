@@ -1,16 +1,22 @@
-import {
-  AwardIcon,
-  BookOpenIcon,
-  CircleCheckIcon,
-  FileTextIcon,
-  TrendingUpIcon,
-} from "@/components/icons";
-import { average, isCompleted, performanceOf, type Program, type ScoredItem } from "../data/students";
+"use client";
+
+import { AwardIcon, BookOpenIcon, CircleCheckIcon, FileTextIcon, TrendingUpIcon } from "@/components/icons";
+import { LoadingState, QueryState } from "@/components/ui/States";
+import { humanize, usePerformance, type Performance } from "../api";
+import { formatDate } from "../data/students";
 import styles from "./PerformancePanel.module.css";
+
+/**
+ * Built from `…/enrollments/:id/performance`. The design's per-assignment
+ * breakdown is left out: the API returns assessment counts, not scores per
+ * assignment. "Overall Performance" shows the quiz (MCQ) score instead.
+ */
 
 type Tone = "blue" | "purple" | "green";
 
 const TONE_COLOR: Record<Tone, string> = { blue: "#155DFC", purple: "#9810FA", green: "#00A63E" };
+
+const percent = (n: number | null) => (n == null ? "—" : `${Math.round(n)}%`);
 
 function Bar({ value, color, track = "#FFFFFF", height = 8 }: { value: number; color: string; track?: string; height?: number }) {
   return (
@@ -50,54 +56,44 @@ function StatCard({
   );
 }
 
-function Breakdown({
-  title,
-  icon,
-  items,
-  averageScore,
-  tone,
-  scoreAlign,
-  className,
-}: {
-  title: string;
-  icon: React.ReactNode;
-  items: ScoredItem[];
-  averageScore: number;
-  /** Colour for scores below 90; 90+ is always green. */
-  tone: Tone;
-  scoreAlign: "left" | "right";
-  className: string;
-}) {
+function MiniProjects({ items, average }: { items: Performance["miniProjects"]; average: number | null }) {
   return (
-    <section className={`${styles.breakdown} ${className}`}>
+    <section className={styles.breakdown}>
       <h3 className={styles.breakdownHead}>
-        {icon}
-        <span>{title}</span>
+        <BookOpenIcon size={20} color="#9810FA" strokeWidth={1.67} />
+        <span>Mini Projects Breakdown</span>
       </h3>
       <div className={styles.breakdownBody}>
-        <ul className={styles.items}>
-          {items.map((item) => {
-            const color = TONE_COLOR[item.score >= 90 ? "green" : tone];
-            return (
-              <li key={item.title} className={styles.item}>
-                <div className={styles.itemText}>
-                  <p className={styles.itemTitle}>{item.title}</p>
-                  <p className={styles.itemDate}>Submitted: {item.submitted}</p>
-                </div>
-                <div className={styles.itemScore}>
-                  <span className={styles.score} style={{ color, textAlign: scoreAlign }}>
-                    {item.score}%
-                  </span>
-                  <Bar value={item.score} color={color} track="#E5E7EB" />
-                </div>
-              </li>
-            );
-          })}
-        </ul>
+        {items.length === 0 ? (
+          <p className={styles.itemDate}>No mini projects submitted yet.</p>
+        ) : (
+          <ul className={styles.items}>
+            {items.map((item) => {
+              const color = TONE_COLOR[(item.score ?? 0) >= 90 ? "green" : "purple"];
+              return (
+                <li key={item.id} className={styles.item}>
+                  <div className={styles.itemText}>
+                    <p className={styles.itemTitle}>{item.title}</p>
+                    <p className={styles.itemDate}>
+                      {item.submittedAt ? `Submitted: ${formatDate(item.submittedAt)}` : humanize(item.status)}
+                      {item.score == null && item.submittedAt && ` · ${humanize(item.status)}`}
+                    </p>
+                  </div>
+                  <div className={styles.itemScore}>
+                    <span className={styles.score} style={{ color, textAlign: "left" }}>
+                      {percent(item.score)}
+                    </span>
+                    <Bar value={item.score ?? 0} color={color} track="#E5E7EB" />
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
         <div className={styles.average}>
           <span className={styles.averageLabel}>Average Score</span>
-          <span className={styles.averageValue} style={{ color: TONE_COLOR[tone] }}>
-            {averageScore}%
+          <span className={styles.averageValue} style={{ color: TONE_COLOR.purple }}>
+            {percent(average)}
           </span>
         </div>
       </div>
@@ -105,11 +101,11 @@ function Breakdown({
   );
 }
 
-export default function PerformancePanel({ program }: { program: Program }) {
-  const perf = performanceOf(program);
-  const progress = isCompleted(program) ? 100 : program.progress;
-  const miniAverage = average(perf.miniProjects.items);
-  const { assessments, finalProject } = perf;
+function PerformanceView({ perf }: { perf: Performance }) {
+  const { assessments, quiz, finalProject, modules } = perf;
+  const scored = perf.miniProjects.filter((p) => p.score != null);
+  const miniAverage = scored.length ? scored.reduce((sum, p) => sum + (p.score ?? 0), 0) / scored.length : null;
+  const finalCaption = finalProject.score != null ? "Graded" : finalProject.status ? humanize(finalProject.status) : "Not submitted";
 
   return (
     <div className={styles.panel}>
@@ -117,15 +113,17 @@ export default function PerformancePanel({ program }: { program: Program }) {
         <div className={styles.progressHead}>
           <div>
             <h3 className={styles.progressTitle}>Overall Program Progress</h3>
-            <p className={styles.progressCohort}>{perf.cohort}</p>
+            <p className={styles.progressCohort}>
+              {modules.done} of {modules.total} modules completed
+            </p>
           </div>
           <TrendingUpIcon size={32} color="#0F172A" strokeWidth={2} />
         </div>
         <p className={styles.progressValue}>
-          <span className={styles.progressPercent}>{progress}%</span>
+          <span className={styles.progressPercent}>{perf.progress}%</span>
           <span className={styles.progressLabel}>Complete</span>
         </p>
-        <Bar value={progress} color="#00C853" height={12} />
+        <Bar value={perf.progress} color="#00C853" height={12} />
       </section>
 
       <div className={styles.stats}>
@@ -134,61 +132,43 @@ export default function PerformancePanel({ program }: { program: Program }) {
           title="Assessments"
           icon={<FileTextIcon size={24} color="#155DFC" />}
           value={`${assessments.done}/${assessments.total}`}
-          caption={`Avg: ${assessments.average}%`}
-          fill={(assessments.done / assessments.total) * 100}
+          caption="Completed"
+          fill={assessments.total ? (assessments.done / assessments.total) * 100 : 0}
           color="#155DFC"
         />
         <StatCard
           className={styles.statPurple}
           title="Mini Projects"
           icon={<BookOpenIcon size={24} color="#9810FA" />}
-          value={`${perf.miniProjects.items.length}/${perf.miniProjects.total}`}
-          caption={`Avg: ${miniAverage}%`}
-          fill={(perf.miniProjects.items.length / perf.miniProjects.total) * 100}
+          value={`${scored.length}/${perf.miniProjects.length}`}
+          caption={`Graded · Avg: ${percent(miniAverage)}`}
+          fill={perf.miniProjects.length ? (scored.length / perf.miniProjects.length) * 100 : 0}
           color="#9810FA"
         />
         <StatCard
           className={styles.statGreen}
           title="Final Project"
           icon={<AwardIcon size={24} color="#00A63E" />}
-          value={`${finalProject.score}%`}
-          caption="Graded"
-          fill={finalProject.score}
+          value={percent(finalProject.score)}
+          caption={finalCaption}
+          fill={finalProject.score ?? 0}
           color="#00A63E"
         />
         <StatCard
           className={styles.statOrange}
-          title="Overall Performance"
+          title="Quiz Score"
           icon={<CircleCheckIcon size={24} color="#F54900" />}
-          value={`${perf.overall}%`}
-          caption="Across all assessments"
-          fill={perf.overall}
+          value={percent(quiz.percent)}
+          caption={`${quiz.earned}/${quiz.possible} points · pass rate ${percent(quiz.passRate)}`}
+          fill={quiz.percent ?? 0}
           color="#F54900"
         />
       </div>
 
       <div className={styles.breakdowns}>
-        <Breakdown
-          className={styles.breakdownAssignments}
-          title="Assignment Performance Breakdown"
-          icon={<FileTextIcon size={20} color="#155DFC" strokeWidth={1.67} />}
-          items={perf.assignments}
-          averageScore={assessments.average}
-          tone="blue"
-          scoreAlign="right"
-        />
+        <MiniProjects items={perf.miniProjects} average={miniAverage} />
 
         <div className={styles.side}>
-          <Breakdown
-            className={styles.breakdownMini}
-            title="Mini Projects Breakdown"
-            icon={<BookOpenIcon size={20} color="#9810FA" strokeWidth={1.67} />}
-            items={perf.miniProjects.items}
-            averageScore={miniAverage}
-            tone="purple"
-            scoreAlign="left"
-          />
-
           <section className={styles.final} aria-label="Final project score">
             <div className={styles.finalHead}>
               <span className={styles.finalIcon}>
@@ -196,16 +176,27 @@ export default function PerformancePanel({ program }: { program: Program }) {
               </span>
               <div>
                 <h3 className={styles.finalTitle}>Final Project Score</h3>
-                <p className={styles.finalLabel}>{finalProject.label}</p>
+                <p className={styles.finalLabel}>
+                  {finalProject.submittedAt ? `Submitted: ${formatDate(finalProject.submittedAt)}` : finalCaption}
+                </p>
               </div>
             </div>
-            <p className={styles.finalScore}>{finalProject.score}%</p>
+            <p className={styles.finalScore}>{percent(finalProject.score)}</p>
             <div className={styles.finalBar}>
-              <Bar value={finalProject.score} color="#00A63E" height={12} />
+              <Bar value={finalProject.score ?? 0} color="#00A63E" height={12} />
             </div>
           </section>
         </div>
       </div>
     </div>
+  );
+}
+
+export default function PerformancePanel({ studentId, enrollmentId }: { studentId: string; enrollmentId: string }) {
+  const performance = usePerformance(studentId, enrollmentId);
+  return (
+    <QueryState query={performance} errorTitle="Couldn't load performance" loading={<LoadingState variant="block" />}>
+      {(perf) => <PerformanceView perf={perf} />}
+    </QueryState>
   );
 }

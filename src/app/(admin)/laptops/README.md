@@ -11,7 +11,7 @@
 | `page.tsx` | Inventory page: title, Add Laptop button, `LaptopsView` |
 | `new/page.tsx`, `[laptopId]/edit/page.tsx` | Two-step Add / Edit Laptop form |
 | `_components/api.ts` | API types, API ↔ UI mapping and TanStack Query hooks |
-| `_components/data.ts` | UI types, form options and test fixtures |
+| `_components/data.ts` | UI types and form options |
 | `_components/LaptopsView.tsx` | Search, filters, sort, table, delete / archive confirmation |
 | `_components/LaptopWizard.tsx` | Basic Details → Specifications form with progress bar |
 | `_components/LaptopFormPages.tsx` | Connects the wizard to the API for add and edit |
@@ -28,7 +28,7 @@
 | Archive (published only) | `POST /devices/admin/laptops/:id/archive` |
 | Delete (drafts only) | `DELETE /devices/admin/laptops/:id` |
 | Program picker | `GET /programs?page=&pageSize=100` (published programs) |
-| Cover image | `POST /media/sign-upload` → upload to the returned Cloudinary `uploadUrl` → `imageAttachment` in the PATCH; removing sends `clearImageAttachment: true` |
+| Cover image | `uploadMedia` from `src/lib/media.ts` (`purpose: "LAPTOP_IMAGE"`, `context: { laptopId }` — confirmed on staging 2026-10-23) → `imageAttachment` in the PATCH; removing sends `clearImageAttachment: true` |
 
 Mapping notes (all in `api.ts`): `name` ↔ device name, `memory` ↔ RAM,
 `operatingSystem` ↔ OS, `price` is sent in naira but read back as
@@ -36,14 +36,12 @@ Mapping notes (all in `api.ts`): `name` ↔ device name, `memory` ↔ RAM,
 
 ## Not finished
 
-- **Upload purpose unconfirmed.** `sign-upload` is called with
-  `purpose: "LAPTOP_IMAGE"` and `context: { laptopId }` (`LAPTOP_IMAGE_PURPOSE`
-  in `api.ts`). The docs' purpose list doesn't include laptops; the name is
-  inferred from the image path in the "update laptop" example. Confirm with
-  the backend.
-- **One direct `fetch`** in `api.ts` (`uploadLaptopImage`): the Cloudinary
-  upload is a third-party URL with a form-data body, which `api()` doesn't
-  support. Agree with the lead whether it moves to a shared `src/lib` helper.
+- **Archived laptops can't be published again** (tested 2026-10-23): publishing
+  the archived Dell 7440 returns `400 Laptop cannot be published` (request
+  `358f28ec-add5-4610-aa6a-9092af49950c`). The message doesn't say why, and that
+  laptop has no cover image, so it isn't proven whether the rule is "archived"
+  or "needs an image". The edit page still shows Publish Laptop on archived
+  laptops — left as is (team lead).
 - **No unpublish endpoint**, so a published laptop can't go back to draft; it
   can only be archived. Editing a published laptop shows "Save Changes" only.
 - **Create/update/publish responses** use an older shape in the Postman
