@@ -3,23 +3,42 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { CircleCheck, Clock, ShieldCheck, Star, Video } from "lucide-react";
+import { CircleCheck, Clock, ShieldCheck, Video } from "lucide-react";
 import { cn } from "@/lib/cn";
-import { sampleSummary, type Session } from "./data";
+import { joinSession } from "./api";
+import type { Session } from "./data";
+import { RatingStars } from "./RatingStars";
 
 /**
- * "You left the mentor session" (Figma 293:36544). Counts down back to the
- * sessions list; any interaction with the page stops the countdown.
+ * "You left the mentor session" (Figma 293:36544). Shown when the admin comes
+ * back to the portal tab after Join Session (`SessionsView`). Counts down back
+ * to the sessions list; any interaction with the page stops the countdown.
+ *
+ * The summary shows the session's booked times: there is no call provider yet
+ * to say when the call really started and ended.
  */
 
 const COUNTDOWN = 5;
+
+const clockTime = (iso: string) => new Date(iso).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
 
 export function SessionEnded({ session }: { session: Session }) {
   const router = useRouter();
   const [left, setLeft] = useState(COUNTDOWN);
   const [paused, setPaused] = useState(false);
-  const [rating, setRating] = useState(0);
-  const [hover, setHover] = useState(0);
+
+  const [rejoining, setRejoining] = useState(false);
+  const [rejoinError, setRejoinError] = useState("");
+
+  const rejoin = () => {
+    // Same as Join Session: the tab is opened during the click, then pointed at the meeting.
+    const tab = window.open("", "_blank");
+    setRejoining(true);
+    setRejoinError("");
+    joinSession(session.id, tab)
+      .catch((err: Error) => setRejoinError(err.message))
+      .finally(() => setRejoining(false));
+  };
 
   useEffect(() => {
     if (paused) return;
@@ -33,11 +52,10 @@ export function SessionEnded({ session }: { session: Session }) {
 
   const tiles = [
     { label: "Topic", value: session.topic, className: "bg-blue-50" },
-    { label: "Duration", value: sampleSummary.duration, className: "bg-[#e6fbf7]" },
-    { label: "Start Time", value: sampleSummary.start, className: "bg-[#faf5ff]" },
-    { label: "End Time", value: sampleSummary.end, className: "bg-amber-50" },
+    { label: "Duration", value: `${session.durationMinutes} min`, className: "bg-[#e6fbf7]" },
+    { label: "Start Time", value: clockTime(session.startsAt), className: "bg-[#faf5ff]" },
+    { label: "End Time", value: clockTime(session.endsAt), className: "bg-amber-50" },
   ];
-  const shown = hover || rating;
 
   return (
     <div className="flex flex-col items-center gap-8" onPointerDown={() => setPaused(true)} onKeyDown={() => setPaused(true)}>
@@ -55,12 +73,15 @@ export function SessionEnded({ session }: { session: Session }) {
         <h1 className="text-3xl leading-9 text-heading">You left the mentor session</h1>
         <p className="text-base leading-6 text-slate-700">Session with {session.mentee}</p>
         <div className="mt-3 flex gap-4">
-          <Link
-            href={`/sessions/${session.id}/call`}
-            className="flex h-10 items-center rounded-lg border border-gray-200 bg-white px-8 text-sm leading-5 text-slate-900 hover:bg-gray-50"
+          <button
+            type="button"
+            onClick={rejoin}
+            disabled={rejoining}
+            className="flex h-10 items-center rounded-lg border border-gray-200 bg-white px-8 text-sm leading-5 text-slate-900 hover:bg-gray-50 disabled:cursor-wait disabled:opacity-70"
           >
-            Rejoin
-          </Link>
+            {rejoining ? "Opening…" : "Rejoin"}
+            <span className="sr-only"> (opens in a new tab)</span>
+          </button>
           <Link
             href="/sessions"
             className="flex h-10 items-center rounded-lg bg-primary px-8 text-sm leading-5 text-white hover:bg-primary/90"
@@ -68,6 +89,11 @@ export function SessionEnded({ session }: { session: Session }) {
             Return to home screen
           </Link>
         </div>
+        {rejoinError && (
+          <p role="alert" className="text-sm leading-5 text-[#d72836]">
+            {rejoinError}
+          </p>
+        )}
       </div>
 
       <section className="w-full max-w-[768px] rounded-[14px] border border-gray-200 bg-white p-6 shadow-md">
@@ -86,42 +112,7 @@ export function SessionEnded({ session }: { session: Session }) {
       </section>
 
       <section className="w-full max-w-[768px] rounded-[14px] border border-gray-200 bg-white p-6 text-center shadow-md">
-        <fieldset>
-          <legend className="mx-auto mb-4 text-lg leading-7 text-heading">How was the audio and video?</legend>
-          <div className="flex justify-center gap-3" onMouseLeave={() => setHover(0)}>
-            {[1, 2, 3, 4, 5].map((n) => (
-              <label key={n} className="cursor-pointer" onMouseEnter={() => setHover(n)}>
-                <input
-                  type="radio"
-                  name="call-quality"
-                  value={n}
-                  checked={rating === n}
-                  onChange={() => setRating(n)}
-                  className="peer sr-only"
-                />
-                <Star
-                  aria-hidden
-                  className={cn(
-                    "size-9 rounded peer-focus-visible:ring-2 peer-focus-visible:ring-primary",
-                    n <= shown ? "fill-amber-400 text-amber-400" : "text-gray-300",
-                  )}
-                />
-                <span className="sr-only">
-                  {n} {n === 1 ? "star" : "stars"}
-                </span>
-              </label>
-            ))}
-          </div>
-          <div className="mt-3 flex justify-between text-xs leading-4 text-slate-600">
-            <span>Very bad</span>
-            <span>Very good</span>
-          </div>
-          {rating > 0 && (
-            <p role="status" className="mt-3 text-sm leading-5 text-success">
-              Thanks for your feedback!
-            </p>
-          )}
-        </fieldset>
+        <RatingStars session={session} />
       </section>
 
       <section className="flex w-full max-w-[768px] gap-4 rounded-[14px] border border-[#e6fbf7] bg-blue-50 p-6 shadow-md">
