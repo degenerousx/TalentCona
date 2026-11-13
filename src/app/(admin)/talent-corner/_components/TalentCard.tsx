@@ -6,17 +6,18 @@ import { Tag, TagList } from "@/components/ui/Tag";
 import { cn } from "@/lib/cn";
 import type { Talent } from "./data";
 
-export const statusLabel = { available: "Available", hired: "Hired" } as const;
-
-/** "Frontend Engineering • Jan 2026" */
 export function ProgramLine({ talent }: { talent: Talent }) {
   return (
     <p className="flex flex-wrap items-center gap-x-4 text-sm leading-5 text-slate-700">
       <span>{talent.program}</span>
-      <span aria-hidden="true" className="text-slate-900">
-        •
-      </span>
-      <span>{talent.cohort}</span>
+      {talent.targetRole && (
+        <>
+          <span aria-hidden="true" className="text-slate-900">
+            •
+          </span>
+          <span>{talent.targetRole}</span>
+        </>
+      )}
     </p>
   );
 }
@@ -29,6 +30,7 @@ type TalentCardProps = { talent: Talent; onViewProfile: () => void };
 
 export function TalentCard({ talent, onViewProfile }: TalentCardProps) {
   const highGrade = talent.grade >= 90;
+  const isHired = talent.status === "Hired";
 
   return (
     <Card as="li" tone="hairline" className="flex flex-col gap-4 p-6">
@@ -44,10 +46,10 @@ export function TalentCard({ talent, onViewProfile }: TalentCardProps) {
             <div className="flex flex-wrap items-center gap-2.5">
               <h3 className="text-lg leading-7 font-semibold text-ink">{talent.name}</h3>
               <Pill
-                tone={talent.status === "hired" ? "success" : "warning"}
-                className={talent.status === "hired" ? "px-6" : "px-3.5"}
+                tone={isHired ? "success" : "warning"}
+                className={isHired ? "px-6" : "px-3.5"}
               >
-                {statusLabel[talent.status]}
+                {talent.status}
               </Pill>
             </div>
             <ProgramLine talent={talent} />
