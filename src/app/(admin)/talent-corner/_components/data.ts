@@ -1,29 +1,25 @@
-/**
- * Talent Corner UI types and date helpers. Talent requests come from the API
- * (./api.ts); talent profiles have no admin endpoint yet, so the Talent types
- * only serve TalentCard / TalentProfileModal, kept for when one exists.
- */
+/** Talent Corner UI types and date helpers. Talent requests and profiles come from ./api.ts. */
 
-export type TalentStatus = "available" | "hired";
+export type TalentStatus = string;
+
+export type TalentLink = { label: string; url: string };
 
 export type Talent = {
   id: string;
   name: string;
   initials: string;
   program: string;
-  cohort: string;
+  targetRole: string;
   location: string;
   status: TalentStatus;
   /** Final grade in percent. */
   grade: number;
   skills: string[];
   certifications: string[];
-  // Profile modal. The design shows these fields for a sample graduate only,
-  // so the values below are placeholders in the same format.
   email: string;
-  phone: string;
-  links: Array<{ label: string; url: string }>;
-  projectsCompleted: number;
+  phone?: string;
+  links: TalentLink[];
+  projectsCompleted?: number;
   job?: { company: string; role: string; date: string };
 };
 
