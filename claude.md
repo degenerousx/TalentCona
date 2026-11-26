@@ -245,9 +245,11 @@ with labels is the Admin Management "Catalog" request in Postman; staging also
 returns `MANAGE_LAPTOPS` and `MANAGE_SUPPORT`, which the catalog example lacks.
 My Mentees and Sessions have no matching privilege — they're for Program
 Advisors only (`advisorsOnly` in `src/config/navigation.ts`, `isProgramAdvisor`
-in `src/lib/permissions.ts`; team lead, 2026-11-11). Login/refresh don't send
-`admin.isProgramAdvisor` yet (asked the backend); until they do it counts as
-unknown and the modules stay visible.
+in `src/lib/permissions.ts`; team lead, 2026-11-11). Login and refresh send
+`admin.isProgramAdvisor` (+ `programAdvisorProgramIds`) since 2026-11-26; the
+MFA verify / enrolment examples don't yet, so `toAdminInfo` in `src/lib/auth.ts`
+keeps login's value. If a response never says, it counts as unknown and the
+modules stay visible.
 
 ---
 
