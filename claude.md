@@ -243,8 +243,11 @@ Login, MFA and refresh `data.admin` carry `isSuperAdmin` and `privileges`
 (e.g. `MANAGE_USERS`, `MANAGE_PROGRAMS`, `VIEW_REPORTS_INSIGHTS`). The full list
 with labels is the Admin Management "Catalog" request in Postman; staging also
 returns `MANAGE_LAPTOPS` and `MANAGE_SUPPORT`, which the catalog example lacks.
-My Mentees and Sessions have no matching privilege — open to every admin until
-the backend says otherwise.
+My Mentees and Sessions have no matching privilege — they're for Program
+Advisors only (`advisorsOnly` in `src/config/navigation.ts`, `isProgramAdvisor`
+in `src/lib/permissions.ts`; team lead, 2026-11-11). Login/refresh don't send
+`admin.isProgramAdvisor` yet (asked the backend); until they do it counts as
+unknown and the modules stay visible.
 
 ---
 

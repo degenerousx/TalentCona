@@ -33,7 +33,7 @@ const menuClasses =
 const itemClasses =
   "rounded-md px-1 py-1 text-left text-sm leading-4 text-gray-600 hover:bg-gray-50 hover:text-gray-900";
 
-export type MenuItem = { label: string; onSelect: () => void; danger?: boolean };
+export type MenuItem = { label: string; onSelect: () => void; danger?: boolean; disabled?: boolean; title?: string };
 
 /**
  * The ⋮ button with its dropdown (Figma "Filter" frames 293:33497 and siblings).
@@ -81,11 +81,13 @@ export function ActionMenu({ label, items }: { label: string; items: MenuItem[] 
               key={item.label}
               type="button"
               role="menuitem"
+              disabled={item.disabled}
+              title={item.title}
               onClick={() => {
                 setOpen(false);
                 item.onSelect();
               }}
-              className={cn(itemClasses, item.danger && "text-red-600 hover:text-red-700")}
+              className={cn(itemClasses, item.danger && "text-red-600 hover:text-red-700", item.disabled && "cursor-not-allowed opacity-50")}
             >
               {item.label}
             </button>

@@ -2,9 +2,11 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { LayoutGrid, List, MessageSquare } from "lucide-react";
+import { LayoutGrid, List, MessageSquare, Users } from "lucide-react";
 import { cn } from "@/lib/cn";
-import { mentees, type Mentee } from "./data";
+import { EmptyState, LoadingState, QueryState } from "@/components/ui/States";
+import { useMentees } from "./api";
+import type { Mentee } from "./data";
 import { Avatar, FinalProjectBadge, headerWash } from "./shared";
 
 type Layout = "grid" | "list";
@@ -82,6 +84,7 @@ function MenteeCard({ mentee, layout }: { mentee: Mentee; layout: Layout }) {
 
 export function MenteesView() {
   const [layout, setLayout] = useState<Layout>("grid");
+  const mentees = useMentees();
 
   const toggle = (value: Layout, label: string, Icon: typeof List) => (
     <button
@@ -107,14 +110,30 @@ export function MenteesView() {
         </div>
       </div>
 
-      <ul
-        aria-label="Mentees"
-        className={cn("grid gap-6", layout === "grid" ? "sm:grid-cols-2 xl:grid-cols-3" : "grid-cols-1")}
+      <QueryState
+        query={mentees}
+        isEmpty={(d) => d.length === 0}
+        loading={<LoadingState rows={3} />}
+        errorTitle="Couldn't load your mentees"
+        empty={
+          <EmptyState
+            icon={Users}
+            title="No mentees yet"
+            description="Students assigned to you as their mentor will show here."
+          />
+        }
       >
-        {mentees.map((m) => (
-          <MenteeCard key={m.id} mentee={m} layout={layout} />
-        ))}
-      </ul>
+        {(list) => (
+          <ul
+            aria-label="Mentees"
+            className={cn("grid gap-6", layout === "grid" ? "sm:grid-cols-2 xl:grid-cols-3" : "grid-cols-1")}
+          >
+            {list.map((m) => (
+              <MenteeCard key={m.id} mentee={m} layout={layout} />
+            ))}
+          </ul>
+        )}
+      </QueryState>
     </div>
   );
 }

@@ -24,6 +24,12 @@ export type AdminInfo = {
   /** Has set up an authenticator app. Absent if the response didn't say. */
   mfaEnabled?: boolean;
   mfaEnrolledAt?: string | null;
+  /**
+   * Takes part in mentorship as a Program Advisor (My Mentees, Sessions).
+   * Not in the login/refresh response yet (asked the backend, 2026-11-11) —
+   * absent means unknown, and those modules stay visible.
+   */
+  isProgramAdvisor?: boolean;
 };
 
 export type Session = {

@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api } from "@/lib/api";
+import { api, ApiError } from "@/lib/api";
 import { uploadMedia, type MediaAttachment } from "@/lib/media";
 import type { Laptop, LaptopDraft, LaptopStatus, ProgramOption, StorageType } from "./data";
 
@@ -160,11 +160,10 @@ const keys = {
 
 // ---- Hooks -------------------------------------------------------------------
 
+const fetchLaptops = async () => (await fetchAll<ApiLaptop>("/devices/admin/laptops")).map(toLaptop);
+
 export function useLaptopList() {
-  return useQuery({
-    queryKey: keys.list(),
-    queryFn: async () => (await fetchAll<ApiLaptop>("/devices/admin/laptops")).map(toLaptop),
-  });
+  return useQuery({ queryKey: keys.list(), queryFn: fetchLaptops });
 }
 
 export function useLaptop(id: string) {
@@ -198,6 +197,49 @@ export class PartialSaveError extends Error {
   }
 }
 
+/** An existing listing that a save matched exactly. */
+export type DuplicateLaptop = { id: string; label: string; status: LaptopStatus };
+
+/** A save refused because another listing has exactly the same details. */
+export class DuplicateLaptopError extends Error {
+  constructor(readonly match: DuplicateLaptop) {
+    super("This laptop already exists.");
+    this.name = "DuplicateLaptopError";
+  }
+}
+
+/** Case, extra spaces and the price format don't make a listing different. */
+const same = (a: string | number, b: string | number) =>
+  String(a).trim().replace(/\s+/g, " ").toLowerCase() === String(b).trim().replace(/\s+/g, " ").toLowerCase();
+
+/**
+ * The listing that matches `draft` in every detail, if any. Programs and the
+ * cover image don't count: two listings for the same laptop at the same price
+ * are duplicates whatever they're marked suitable for. The backend doesn't
+ * check this itself (asked, 2026-11-11), so it's done here before saving.
+ */
+function findDuplicate(draft: LaptopDraft, laptops: Laptop[], exceptId?: string): DuplicateLaptop | undefined {
+  const fields = [
+    "brand",
+    "model",
+    "deviceName",
+    "amount",
+    "processor",
+    "ram",
+    "storage",
+    "storageType",
+    "screenSize",
+    "resolution",
+    "os",
+  ] as const satisfies (keyof LaptopDraft)[];
+  const match = laptops.find((l) => l.id !== exceptId && fields.every((f) => same(l[f], draft[f])));
+  return match && { id: match.id, label: [match.brand, match.deviceName || match.model].join(" "), status: match.status };
+}
+
+/** The backend's bare publish refusal, with what it has been seen to need (staging, 2026-11-11). */
+const PUBLISH_REFUSED =
+  "The laptop was saved but couldn't be published. Publishing needs every specification and a cover image — check those and publish again.";
+
 type SaveInput = {
   /** Omit to create a new laptop. */
   id?: string;
@@ -219,6 +261,11 @@ export function useSaveLaptop() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ id, draft, publish, status, image }: SaveInput) => {
+      // Always the current list, not what the inventory page loaded a while ago.
+      const laptops = await queryClient.fetchQuery({ queryKey: keys.list(), queryFn: fetchLaptops, staleTime: 0 });
+      const duplicate = findDuplicate(draft, laptops, id);
+      if (duplicate) throw new DuplicateLaptopError(duplicate);
+
       const laptopId = id ?? (await api<ApiLaptop>("/devices/admin/laptops", { method: "POST", body: toCreateBody(draft) })).id;
       try {
         const body = toUpdateBody(draft);
@@ -226,7 +273,9 @@ export function useSaveLaptop() {
         else if (image) body.clearImageAttachment = true;
         await api(`/devices/admin/laptops/${laptopId}`, { method: "PATCH", body });
         if (publish && status !== "Published") {
-          await api(`/devices/admin/laptops/${laptopId}/publish`, { method: "POST" });
+          await api(`/devices/admin/laptops/${laptopId}/publish`, { method: "POST" }).catch((err: unknown) => {
+            throw err instanceof ApiError && /cannot be published/i.test(err.message) ? new Error(PUBLISH_REFUSED) : err;
+          });
         }
       } catch (err) {
         throw id ? err : new PartialSaveError(laptopId, err);
