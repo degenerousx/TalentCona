@@ -55,7 +55,27 @@ export type RequestOptions = {
    */
   auth?: boolean;
   signal?: AbortSignal;
+  /** Return the body as a file instead of unwrapping JSON. Use apiDownload(). */
+  download?: boolean;
 };
+
+/** A file returned by apiDownload(). */
+export type DownloadedFile = { blob: Blob; filename: string | null };
+
+/** The filename from a Content-Disposition header (RFC 5987 `filename*` first). */
+function filenameFrom(header: string | null): string | null {
+  if (!header) return null;
+  const encoded = /filename\*\s*=\s*[^']*''([^;]+)/i.exec(header);
+  if (encoded) {
+    try {
+      return decodeURIComponent(encoded[1].trim().replace(/^"|"$/g, ""));
+    } catch {
+      // Fall through to the plain filename.
+    }
+  }
+  const plain = /filename\s*=\s*("([^"]*)"|[^;]+)/i.exec(header);
+  return plain ? (plain[2] ?? plain[1]).trim() || null : null;
+}
 
 function url(path: string, query?: Query) {
   const base = path.startsWith("/auth/") ? path : `/api${path}`;
@@ -91,6 +111,11 @@ async function send<T>(path: string, opts: RequestOptions): Promise<T> {
   } catch (err) {
     if (err instanceof DOMException && err.name === "AbortError") throw err;
     throw new ApiError(0, "NETWORK", NETWORK_MESSAGE);
+  }
+
+  // A file download succeeds with the raw body; failures still carry the JSON envelope.
+  if (opts.download && res.ok) {
+    return { blob: await res.blob(), filename: filenameFrom(res.headers.get("content-disposition")) } as T;
   }
 
   const json = (await res.json().catch(() => null)) as Envelope<T> | null;
@@ -194,6 +219,14 @@ export function refreshAccessToken(): Promise<string | null> {
 
 /** The backend refused the refresh cookie (missing, expired, revoked) — as opposed to not answering. */
 const isSignedOutError = (err: unknown) => err instanceof ApiError && err.status >= 400 && err.status < 500 && err.status !== 429;
+
+/**
+ * Like api(), for endpoints that return a file (e.g. an .xlsx export) instead of
+ * the JSON envelope. Same auth, refresh-on-401 and ApiError on failure.
+ */
+export function apiDownload(path: string, opts: Omit<RequestOptions, "download"> = {}): Promise<DownloadedFile> {
+  return api<DownloadedFile>(path, { ...opts, headers: { Accept: "*/*", ...opts.headers }, download: true });
+}
 
 /** Call a backend endpoint and return the envelope's `data`. Throws ApiError on failure. */
 export async function api<T>(path: string, opts: RequestOptions = {}): Promise<T> {
