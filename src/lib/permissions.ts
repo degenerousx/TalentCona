@@ -38,7 +38,7 @@ export function can(session: Session | null, privilege: Privilege) {
 /**
  * Whether the admin is a Program Advisor — the only admins with mentees and
  * sessions. Not a privilege, so super admins don't get it automatically.
- * Unknown (the backend doesn't send the flag yet) counts as yes.
+ * Unknown (a response without the flag) counts as yes.
  */
 export function isProgramAdvisor(session: Session | null) {
   const admin = session?.admin;

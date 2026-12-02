@@ -1,5 +1,5 @@
 import { api, ApiError, refreshAccessToken } from "./api";
-import { clearSession, decodeClaims, setAccessToken, type AdminInfo } from "./session";
+import { clearSession, decodeClaims, getSession, setAccessToken, type AdminInfo } from "./session";
 
 /**
  * Admin sign-in. MFA is per-admin policy:
@@ -78,7 +78,9 @@ function toAdminInfo(admin: Partial<AdminInfo> | undefined): AdminInfo {
     privileges: admin?.privileges ?? [],
     mfaEnabled: admin?.mfaEnabled,
     mfaEnrolledAt: admin?.mfaEnrolledAt,
-    isProgramAdvisor: admin?.isProgramAdvisor,
+    // Login and refresh send it; the MFA verify / enrolment examples don't yet
+    // (2026-11-26). Keep login's answer rather than drop back to "unknown".
+    isProgramAdvisor: admin?.isProgramAdvisor ?? getSession()?.admin?.isProgramAdvisor,
   };
 }
 
