@@ -1,6 +1,46 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
-import type { RequestStatus, TalentRequest } from "./data";
+import type { RequestStatus, Talent, TalentLink, TalentRequest } from "./data";
+
+type ApiTalentPoolItem = {
+  id: string;
+  studentId: string;
+  fullName: string;
+  email: string;
+  profileAvatarUrl: string | null;
+  status: string;
+  seeking: string;
+  targetRole: string;
+  programId: string;
+  programTitle: string;
+  completedAt: string;
+  city: string | null;
+  country: string | null;
+  skills: string[];
+  certifications: string[];
+  finalGradePercent: number;
+  submittedAt: string;
+  stateRegion?: string | null;
+};
+
+type ApiTalentPoolPage = {
+  items: ApiTalentPoolItem[];
+  limit: number;
+  hasNext: boolean;
+  nextCursor: string | null;
+};
+
+type ApiTalentProfile = ApiTalentPoolItem & {
+  phoneNumber?: unknown;
+  enrollmentId: string;
+  enrollmentStatus: string;
+  programSkills: string[];
+  profileSkills: string[];
+  portfolioUrl: string | null;
+  githubUrl: string | null;
+  linkedinUrl: string | null;
+  projectsCompleted: number;
+};
 
 type ApiTalentRequestRole = {
   id: string;
@@ -55,8 +95,92 @@ export type TalentRequestsData = {
 };
 
 const queryKeys = {
+  talents: ["talent-corner", "talents"] as const,
+  talent: (interestId: string | null) => ["talent-corner", "talents", interestId] as const,
   requests: ["talent-corner", "requests"] as const,
 };
+
+function initials(name: string) {
+  return name
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0].toUpperCase())
+    .join("");
+}
+
+function externalLink(label: string, value: string | null | undefined): TalentLink | null {
+  if (!value) return null;
+  try {
+    const url = new URL(value);
+    if (url.protocol !== "http:" && url.protocol !== "https:") return null;
+    return { label, url: url.href };
+  } catch {
+    return null;
+  }
+}
+
+function toTalent(item: ApiTalentPoolItem): Talent {
+  return {
+    id: item.id,
+    name: item.fullName,
+    initials: initials(item.fullName),
+    program: item.programTitle,
+    targetRole: item.targetRole,
+    location: [item.city, item.stateRegion, item.country].filter(Boolean).join(", ") || "Location not provided",
+    status: item.status,
+    grade: item.finalGradePercent,
+    skills: item.skills,
+    certifications: item.certifications,
+    email: item.email,
+    links: [],
+  };
+}
+
+function toTalentProfile(profile: ApiTalentProfile): Talent {
+  const talent = toTalent(profile);
+  return {
+    ...talent,
+    phone: typeof profile.phoneNumber === "string" ? profile.phoneNumber : undefined,
+    links: [
+      externalLink("Portfolio", profile.portfolioUrl),
+      externalLink("GitHub", profile.githubUrl),
+      externalLink("LinkedIn", profile.linkedinUrl),
+    ].filter((link): link is TalentLink => link !== null),
+    projectsCompleted: profile.projectsCompleted,
+  };
+}
+
+async function fetchAllTalentPool() {
+  const items: ApiTalentPoolItem[] = [];
+  let cursor: string | undefined;
+  do {
+    const page = await api<ApiTalentPoolPage>("/talent-pool/admin", { query: { cursor } });
+    items.push(...page.items);
+    cursor = page.hasNext && page.nextCursor ? page.nextCursor : undefined;
+  } while (cursor);
+  return items;
+}
+
+export function useTalentPool() {
+  return useQuery({
+    queryKey: queryKeys.talents,
+    queryFn: async () => (await fetchAllTalentPool()).map(toTalent),
+  });
+}
+
+export function useTalentProfile(interestId: string | null) {
+  return useQuery({
+    queryKey: queryKeys.talent(interestId),
+    enabled: interestId !== null,
+    queryFn: async () => {
+      if (!interestId) throw new Error("A talent interest ID is required.");
+      const profile = await api<ApiTalentProfile>(`/talent-pool/admin/${encodeURIComponent(interestId)}`);
+      return toTalentProfile(profile);
+    },
+  });
+}
 
 const STATUS: Record<"Pending" | "Fulfilled", RequestStatus> = {
   Pending: "pending",

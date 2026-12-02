@@ -17,7 +17,8 @@ All calls are in `_components/api.ts`.
 | Stat cards (Total / Pending / Fulfilled) | `GET /talent-requests/admin/summary` |
 | Request list, search, status chips, Export | `GET /talent-requests/admin` — every cursor page is loaded (`?cursor=`, 20 per page), then search and filters run in the browser |
 | Details pop-up → Mark as Fulfilled | `PATCH /talent-requests/admin/{requestId}/fulfill` (no body) |
-| Available Talents | **Blocked** — no admin endpoint for talent profiles. The tab shows a notice; `TalentCard` and `TalentProfileModal` are kept for when one exists |
+| Available Talents list | `GET /talent-pool/admin` (cursor pages) |
+| Available Talent profile | `GET /talent-pool/admin/{interestId}` |
 
 Not used: `GET /talent-requests/admin/{requestId}` (the list already has every
 field) and `GET /talent-requests/admin/export` (Export builds the CSV in the
@@ -30,7 +31,7 @@ Notes:
   breaking the page.
 - The company's website comes from a public form, so only `http(s)` links are
   shown; a bare domain like `techcorp.ng` gets `https://`.
-- The page opens on **Talent Request**, since Available Talents has no data yet.
+- The page retains its existing **Talent Request** default tab.
 
 - Seniority and employment codes are turned into labels in `api.ts`
   (`MidLevel` → Mid-level, `PartTime` → Part-time).
@@ -38,6 +39,12 @@ Notes:
   not documented); the portal doesn't need them yet.
 - `GET /talent-requests/admin/export` is broken on staging: it returns a
   serialised Node stream as JSON instead of a CSV file.
+- Talent-pool routes are documented in the Postman collection but are not yet
+  present in the published Fern OpenAPI spec. The staging list route responds
+  with 401 when called without an admin session, confirming the route is
+  registered; authenticated talent-pool data has not been verified here.
+- Talent profiles are read-only in this UI. The available API documentation
+  does not define a hire/update endpoint or the shape of the `hire` object.
 
 ## Testing
 

@@ -9,10 +9,13 @@ import { FilterChips, ListToolbar, SearchInput } from "@/components/ui/Toolbar";
 import { downloadCsv } from "@/lib/csv";
 import { RequestCard } from "./RequestCard";
 import { RequestDetailsModal } from "./RequestDetailsModal";
-import { useFulfillTalentRequest, useTalentRequests } from "./api";
+import { useFulfillTalentRequest, useTalentPool, useTalentProfile, useTalentRequests } from "./api";
+import { TalentCard } from "./TalentCard";
+import { TalentProfileModal } from "./TalentProfileModal";
 import {
   shortDate,
   totalPositions,
+  type Talent,
   type RequestStatus,
   type TalentRequest,
 } from "./data";
@@ -26,15 +29,67 @@ const tabs: TabItem<TabId>[] = [
 
 const ID = "talent-corner";
 const EMPTY_REQUESTS: TalentRequest[] = [];
+const EMPTY_TALENTS: Talent[] = [];
 const matches = (query: string, fields: string[]) =>
   fields.some((f) => f.toLowerCase().includes(query.trim().toLowerCase()));
 
 function TalentsPanel() {
+  const [query, setQuery] = useState("");
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const talentsQuery = useTalentPool();
+  const profileQuery = useTalentProfile(selectedId);
+  const requestsQuery = useTalentRequests();
+  const talents = talentsQuery.data ?? EMPTY_TALENTS;
+  const requests = requestsQuery.data?.items ?? EMPTY_REQUESTS;
+  const selectedTalent = talents.find((talent) => talent.id === selectedId) ?? null;
+  const visible = useMemo(() => {
+    const search = query.trim().toLowerCase();
+    if (!search) return talents;
+    return talents.filter((talent) =>
+      [talent.name, talent.program, talent.targetRole, talent.location, ...talent.skills, ...talent.certifications]
+        .some((value) => value.toLowerCase().includes(search)),
+    );
+  }, [talents, query]);
+
   return (
-    <EmptyState
-      title="Talent profiles aren't connected yet"
-      description="The backend API documentation doesn't define an admin endpoint for listing talent profiles. This tab will be integrated when that contract is available."
-    />
+    <>
+      <QueryState
+        query={talentsQuery}
+        isEmpty={(items) => items.length === 0}
+        errorTitle="Couldn't load available talents"
+        empty={<EmptyState title="No available talents" description="Talent pool profiles will appear here when available." />}
+      >
+        {() => (
+          <div className="flex flex-col gap-6">
+            <SearchInput
+              label="Search available talents"
+              placeholder="Search by name, program, role, location, or skill..."
+              value={query}
+              onChange={setQuery}
+            />
+            {visible.length > 0 ? (
+              <ul aria-label="Available talents" className="flex flex-col gap-4">
+                {visible.map((talent) => (
+                  <TalentCard key={talent.id} talent={talent} onViewProfile={() => setSelectedId(talent.id)} />
+                ))}
+              </ul>
+            ) : (
+              <EmptyState icon={Search} title="No results" description="Try a different search." />
+            )}
+          </div>
+        )}
+      </QueryState>
+      <TalentProfileModal
+        talent={selectedTalent}
+        profile={profileQuery.data ?? null}
+        requests={requests}
+        isLoading={profileQuery.isPending}
+        error={profileQuery.isError ? profileQuery.error : null}
+        onRetry={() => void profileQuery.refetch()}
+        retrying={profileQuery.isFetching}
+        onClose={() => setSelectedId(null)}
+      />
+    </>
   );
 }
 
@@ -172,7 +227,7 @@ function RequestsPanel() {
 }
 
 export function TalentCornerView() {
-  // Opens on Talent Request: Available Talents has no endpoint yet, so it only shows a notice.
+  // Keep the existing default tab while loading talent profiles from the API.
   const [tab, setTab] = useState<TabId>("requests");
 
   return (
