@@ -60,7 +60,7 @@
   display: flex;
   align-items: center;
   height: 47px;
-  background: #ffffff;
+  background: var(--color-white);
   border: 1px solid var(--border);
   border-radius: 6px;
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
@@ -72,7 +72,7 @@
 }
 
 .input:focus-within {
-  border-color: #c9c3f2;
+  border-color: var(--color-primary);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05), 0 0 0 3px rgba(48, 42, 145, 0.08);
 }
 
@@ -151,7 +151,7 @@
   place-items: center;
   width: 16px;
   height: 16px;
-  background: #f8fafc;
+  background: var(--color-table-head);
   border: 0.89px solid var(--border-2);
   border-radius: 4px;
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
@@ -166,7 +166,7 @@
   content: "";
   width: 8px;
   height: 4px;
-  border: solid #fff;
+  border: solid var(--color-white);
   border-width: 0 0 1.6px 1.6px;
   transform: translateY(-1px) rotate(-45deg);
 }
@@ -203,7 +203,7 @@
   border-radius: 6px;
   background: var(--brand);
   font: 600 14px/20px var(--font-outfit), sans-serif;
-  color: #ffffff;
+  color: var(--color-white);
   cursor: pointer;
   transition: background 0.15s;
 }
@@ -213,7 +213,7 @@
 }
 
 .primary:hover {
-  background: #27227a;
+  background: color-mix(in oklab, var(--color-primary) 90%, transparent);
 }
 
 @media (max-width: 899px) {

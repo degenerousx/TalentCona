@@ -34,8 +34,8 @@
 /* ---------- Card ---------- */
 .card {
   padding: 0.89px;
-  background: #ffffff;
-  border: 0.89px solid #e5e7eb;
+  background: var(--color-white);
+  border: 0.89px solid var(--color-gray-200);
   border-radius: 8px;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1), 0 1px 2px -1px rgba(0, 0, 0, 0.1);
 }
@@ -45,7 +45,7 @@
   gap: 32px;
   height: 57.78px;
   padding-left: 24px;
-  border-bottom: 0.89px solid #d1d5dc;
+  border-bottom: 0.89px solid var(--color-gray-300);
 }
 
 .tab {
@@ -57,7 +57,7 @@
   border-bottom: 1.78px solid transparent;
   background: none;
   font: 400 16px/24px var(--font-outfit), sans-serif;
-  color: #4a5565;
+  color: var(--color-gray-600);
   text-transform: capitalize;
   cursor: pointer;
 }
@@ -77,7 +77,7 @@
   gap: 24px;
   height: 90.67px;
   padding: 24px 24px 0.89px;
-  border-bottom: 0.89px solid #e5e7eb;
+  border-bottom: 0.89px solid var(--color-gray-200);
 }
 
 .search {
@@ -100,12 +100,12 @@
   height: 41px;
   margin-top: 0.45px;
   padding: 8px 16px 8px 40px;
-  border: 0.89px solid #d1d5dc;
+  border: 0.89px solid var(--color-gray-300);
   border-radius: 8px;
   outline: 0;
   font: 400 16px/20px var(--font-outfit), sans-serif;
-  color: #3a3a3a;
-  background: #ffffff;
+  color: var(--color-ink);
+  background: var(--color-white);
 }
 
 .search input::placeholder {
@@ -113,7 +113,7 @@
 }
 
 .search input:focus {
-  border-color: #a5a0e0;
+  border-color: var(--color-primary);
   box-shadow: 0 0 0 3px rgba(48, 42, 145, 0.08);
 }
 
@@ -125,16 +125,16 @@
   width: 146.54px;
   height: 41.78px;
   padding: 0 0 0 16px;
-  background: #ffffff;
-  border: 1px solid #d1d5dc;
+  background: var(--color-white);
+  border: 1px solid var(--color-gray-300);
   border-radius: 8px;
   font: 400 16px/24px var(--font-outfit), sans-serif;
-  color: #3a3a3a;
+  color: var(--color-ink);
   cursor: pointer;
 }
 
 .filters:hover {
-  background: #f9fafb;
+  background: var(--color-gray-50);
 }
 
 .filters:disabled {
@@ -150,10 +150,10 @@
   height: 20px;
   padding: 0 6px;
   border-radius: 9999px;
-  background: #302a91;
+  background: var(--color-primary);
   font-size: 12px;
   line-height: 16px;
-  color: #ffffff;
+  color: var(--color-white);
 }
 
 /* ---------- Table ---------- */
@@ -171,8 +171,8 @@
 .table th {
   height: 41px;
   padding: 12px 24px;
-  background: #f9fafb;
-  border-bottom: 0.89px solid #e5e7eb;
+  background: var(--color-gray-50);
+  border-bottom: 0.89px solid var(--color-gray-200);
   font-weight: 400;
   font-size: 12px;
   line-height: 16px;
@@ -180,7 +180,7 @@
   text-align: left;
   text-transform: uppercase;
   white-space: nowrap;
-  color: #6a7282;
+  color: var(--color-gray-500);
 }
 
 /*
@@ -209,7 +209,7 @@
 .table td {
   height: 76px;
   padding: 0 24px;
-  border-bottom: 0.89px solid #e5e7eb;
+  border-bottom: 0.89px solid var(--color-gray-200);
   vertical-align: middle;
   white-space: nowrap;
 }
@@ -223,7 +223,7 @@
 }
 
 .row:hover td {
-  background: #fafafa;
+  background: var(--color-zinc-50);
 }
 
 /* Long names and emails end in "…" (full text on hover) instead of running into Program. */
@@ -241,7 +241,7 @@
   display: block;
   font-size: 16px;
   line-height: 24px;
-  color: #101828;
+  color: var(--color-gray-900);
   text-decoration: none;
 }
 
@@ -253,7 +253,7 @@
   display: block;
   font-size: 14px;
   line-height: 20px;
-  color: #6a7282;
+  color: var(--color-gray-500);
 }
 
 .table td.tdProgram {
@@ -270,7 +270,7 @@
   white-space: normal;
   font-size: 14px;
   line-height: 20px;
-  color: #101828;
+  color: var(--color-gray-900);
 }
 
 .table tbody tr:not(:first-child) td.tdProgram {
@@ -280,7 +280,7 @@
 .amount {
   font-size: 14px;
   line-height: 20px;
-  color: #101828;
+  color: var(--color-gray-900);
 }
 
 .pill {
@@ -298,23 +298,23 @@
 }
 
 .pillGreen {
-  background: #dcfce7;
-  color: #016630;
+  background: var(--color-green-100);
+  color: var(--color-green-800);
 }
 
 .pillOrange {
-  background: #ffedd4;
-  color: #9f2d00;
+  background: var(--color-orange-100);
+  color: var(--color-orange-800);
 }
 
 .pillBlue {
-  background: #dbeafe;
-  color: #193cb8;
+  background: var(--color-blue-100);
+  color: var(--color-blue-800);
 }
 
 .pillGray {
-  background: #f3f4f6;
-  color: #1e2939;
+  background: var(--color-gray-100);
+  color: var(--color-gray-800);
 }
 
 .joined,
@@ -325,7 +325,7 @@
 
 .joined {
   white-space: nowrap;
-  color: #101828;
+  color: var(--color-gray-900);
 }
 
 .manage {
@@ -344,7 +344,7 @@
   line-height: 20px;
   text-align: center;
   white-space: normal;
-  color: #6a7282;
+  color: var(--color-gray-500);
 }
 
 /* ---------- Responsive ---------- */

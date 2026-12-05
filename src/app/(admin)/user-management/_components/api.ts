@@ -4,55 +4,115 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 
 /**
- * User Management ↔ backend.
- * - Students (read-only): list, overview, one enrollment with its activity,
- *   engagement and performance — Postman "Admin App / User Management / Students".
- *   A student's fundraising campaign comes from the Financial Ops campaign list.
- * - Mentors: applications (review), assigning mentors to programs, availability
- *   and mentorship reports — Postman "mentor application/onboarding/admin" and
- *   "mentorship/admin".
- * The mentor roster and partners have no admin endpoints yet and stay on their mock screens.
+ * User Management ↔ backend (Postman "Admin App / User Management").
+ * - Students: list, overview, one enrollment with its activity, engagement and
+ *   performance; notify, suspend / reinstate, and the enrollment's mentor and
+ *   advisor. A student's fundraising campaign comes from the Financial Ops
+ *   campaign list.
+ * - Mentors (`/mentors/admin`): summary, the pending / assigned / unassigned
+ *   lists, one mentor with their application and programs, a program's mentees
+ *   and performance, review decisions, program assignment, admin rating,
+ *   notify, suspend / reinstate and mentorship reports.
+ * Partners have no admin endpoints yet and stay on their mock screen.
  */
 
-// ---- Backend shapes (from Postman examples) ---------------------------------
+// ---- Backend shapes (from Postman examples and staging, 2026-12-04) --------------
 
 type CursorPage<T> = { items: T[]; limit: number; hasNext: boolean; nextCursor: string | null };
 type Page<T> = { items: T[]; page: number; pageSize: number; total: number; totalPages: number };
 
-export type Weekday = "MONDAY" | "TUESDAY" | "WEDNESDAY" | "THURSDAY" | "FRIDAY" | "SATURDAY" | "SUNDAY";
-
-type ApiAvailability = {
-  maxStudents: number | null;
-  currentStudentCount?: number;
-  slots?: Array<{ dayOfWeek: Weekday; slotIndex: number }>;
+type ApiMentorProgram = {
+  programId: string;
+  title: string;
+  mentor: boolean;
+  advisor: boolean;
+  assignedAt: string | null;
+  menteeCount: number;
 };
 
-type ApiAsset = { id: string; secureUrl?: string; storageType?: string; mimeType?: string } | null;
-
-type ApiApplication = {
+/** A row of the pending / unassigned lists, or of the status-filtered list. */
+type ApiMentorRow = {
   id: string;
-  mentorUserId: string;
-  status: string;
-  legalFullName: string | null;
-  professionalBio: string | null;
-  country: string | null;
-  idDocumentType: string | null;
+  fullName: string | null;
+  email: string;
+  profileAvatarUrl: string | null;
+  applicationStatus?: string;
+  expertise: string[];
   totalYearsExperience: number | null;
-  linkedinOrPortfolioUrl: string | null;
-  hasAcceptedTermsAndConditions?: boolean;
-  hasAcceptedPrivacyPolicy?: boolean;
-  hasAcceptedCodeOfConduct?: boolean;
-  submittedAt: string | null;
-  reviewedAt: string | null;
-  rejectionReason: string | null;
-  adminNotes: string | null;
-  createdAt: string;
-  mentorUser?: { id: string; email: string; fullName: string | null; mentorAvailability?: ApiAvailability | null };
-  highestEducationalLevel?: { label: string } | null;
-  selfieImageAsset?: ApiAsset;
-  governmentIdImageAsset?: ApiAsset;
-  expertiseSelections?: Array<{ yearsOfExperience: number | null; expertiseArea?: { label: string } | null }>;
+  systemRating: number | null;
+  adminRating?: number | null;
+  submittedAt?: string | null;
+  reviewedAt?: string | null;
 };
+
+type ApiAssignedMentor = {
+  id: string;
+  fullName: string | null;
+  email: string;
+  profileAvatarUrl: string | null;
+  programs: ApiMentorProgram[];
+  currentStudentCount: number;
+  maxStudents: number | null;
+  capacity: string | null;
+  averageRating: number | null;
+  ratingCount: number;
+};
+
+type ApiMentorSummary = { pendingReviewCount: number; totalMentors: number; mentorCount: number; programAdvisorCount: number };
+
+type ApiAssetRef = { id: string; secureUrl?: string } | null;
+
+type ApiMentor = {
+  id: string;
+  fullName: string | null;
+  email: string;
+  profileAvatarUrl: string | null;
+  accountLabel: string;
+  suspensionReason: string | null;
+  suspendedAt: string | null;
+  application: {
+    id: string;
+    status: string;
+    legalFullName: string | null;
+    professionalBio: string | null;
+    country: string | null;
+    totalYearsExperience: number | null;
+    linkedinOrPortfolioUrl: string | null;
+    introVideoUrl: string | null;
+    systemRating: number | null;
+    adminRating: number | null;
+    submittedAt: string | null;
+    reviewedAt: string | null;
+    rejectionReason: string | null;
+    highestEducationalLevel: { label: string } | null;
+    expertise: Array<{ label: string; yearsOfExperience: number | null }>;
+    selfieImage: ApiAssetRef;
+    governmentIdImage: ApiAssetRef;
+    certificates?: Array<{ id: string; mediaAsset: ApiAssetRef }>;
+  } | null;
+  currentStudentCount?: number;
+  maxStudents?: number | null;
+  capacity?: string | null;
+  averageRating?: number | null;
+  ratingCount?: number;
+  programs?: ApiMentorProgram[];
+};
+
+/** Session and feedback items aren't documented and staging has none yet: read defensively. */
+type ApiActivityEntry = Record<string, unknown>;
+
+type ApiMentorProgramDetail = {
+  activity: { sessions: ApiActivityEntry[]; feedback: ApiActivityEntry[] };
+  performance: {
+    sessionsCompletedCount: number;
+    averageDurationMinutes: number | null;
+    averageResponseTimeMinutes: number | null;
+    averageRating: number | null;
+  };
+  mentees: Array<{ id: string; fullName: string | null; profileAvatarUrl: string | null; courseProgressPercent: number | null; lastSessionAt: string | null }>;
+};
+
+type ApiPerson = { id?: string; fullName?: string | null; email?: string } | null | undefined;
 
 type ApiReport = {
   id: string;
@@ -66,11 +126,9 @@ type ApiReport = {
   adminNotes: string | null;
   handledAt: string | null;
   createdAt: string;
-  attachments?: Array<{ id?: string; mediaAssetId?: string; url?: string; secureUrl?: string; fileName?: string }>;
-  // Names aren't in the examples; used when the backend includes them.
-  student?: { fullName?: string | null; email?: string } | null;
-  studentUser?: { fullName?: string | null; email?: string } | null;
-  reportedUser?: { fullName?: string | null; email?: string } | null;
+  student?: ApiPerson;
+  reportedUser?: ApiPerson;
+  attachments?: Array<{ id?: string; mediaAssetId?: string; mediaAsset?: { id: string; mimeType?: string } | null }>;
 };
 
 type ApiProgram = { id: string; title: string; school?: { name: string } | null };
@@ -80,32 +138,89 @@ type ApiProgram = { id: string; title: string; school?: { name: string } | null 
 /** "Draft" | "Submitted" | "ChangesRequested" | "Approved" | "Rejected" (Postman examples). */
 export type ApplicationStatus = "Draft" | "Submitted" | "ChangesRequested" | "Approved" | "Rejected";
 
-/** Weekday → the slot indexes (0–5) the mentor is free in. */
-export type WeeklySlots = Record<Weekday, number[]>;
+/** The design's names for the API's `mentor` / `advisor` flags. */
+export type MentorRole = "Instructor" | "Program Advisor";
 
-export type Availability = { maxStudents: number | null; currentStudents: number; slots: WeeklySlots };
+export type MentorProgram = {
+  programId: string;
+  title: string;
+  roles: MentorRole[];
+  assignedAt: Date | null;
+  mentees: number;
+};
 
-export type MentorApplication = {
+/** A mentor in the Pending Reviews, Unassigned or "other applications" lists. */
+export type MentorCandidate = {
   id: string;
-  mentorUserId: string;
-  status: ApplicationStatus;
   name: string;
   email: string;
+  status: ApplicationStatus | null;
+  expertise: string[];
+  experience: number | null;
+  systemRating: number | null;
+  adminRating: number | null;
+  submittedAt: Date | null;
+  reviewedAt: Date | null;
+};
+
+/** "Available" | "Near Full" | "Full" — the backend's `capacity`, split into words. */
+export type Capacity = string;
+
+export type AssignedMentor = {
+  id: string;
+  name: string;
+  email: string;
+  programs: MentorProgram[];
+  students: number;
+  maxStudents: number | null;
+  capacity: Capacity | null;
+  /** Average student rating out of 5; null when nobody has rated yet. */
+  averageRating: number | null;
+  ratingCount: number;
+};
+
+export type MentorSummary = { pending: number; total: number; instructors: number; advisors: number };
+
+export type MentorDetail = {
+  id: string;
+  name: string;
+  email: string;
+  /** "Active" | "Suspended" (`accountLabel`). */
+  status: string;
+  suspensionReason: string | null;
+  applicationStatus: ApplicationStatus | null;
   bio: string;
   country: string | null;
   education: string | null;
   experience: number | null;
   expertise: Array<{ skill: string; years: number | null }>;
   link: string | null;
-  idDocumentType: string | null;
-  idDocumentAssetId: string | null;
-  selfieAssetId: string | null;
-  agreementsAccepted: boolean;
+  introVideo: string | null;
+  systemRating: number | null;
+  adminRating: number | null;
+  averageRating: number | null;
+  ratingCount: number;
   submittedAt: Date | null;
   reviewedAt: Date | null;
   rejectionReason: string | null;
-  adminNotes: string | null;
-  availability: Availability | null;
+  idDocumentAssetId: string | null;
+  selfieAssetId: string | null;
+  certificateAssetIds: string[];
+  students: number;
+  maxStudents: number | null;
+  capacity: Capacity | null;
+  programs: MentorProgram[];
+};
+
+export type MentorActivity = { id: string; kind: "session" | "feedback"; title: string; at: Date | null; status: string | null };
+
+export type MentorProgramDetail = {
+  activity: MentorActivity[];
+  sessionsCompleted: number;
+  avgDurationMinutes: number | null;
+  avgResponseMinutes: number | null;
+  averageRating: number | null;
+  mentees: Array<{ id: string; name: string; progress: number; lastSessionAt: Date | null }>;
 };
 
 /** Mentorship report statuses; PATCH …/status accepts these four. */
@@ -117,8 +232,7 @@ export type MentorshipReport = {
   mentorAssignmentId: string;
   reportedUserId: string;
   reporter: string;
-  /** The reported mentor or advisor, when the backend sends a name. */
-  reported: string | null;
+  reported: string;
   targetRole: string;
   category: string;
   description: string;
@@ -126,63 +240,144 @@ export type MentorshipReport = {
   adminNotes: string;
   createdAt: Date;
   handledAt: Date | null;
-  attachments: Array<{ label: string; assetId?: string; url?: string }>;
+  attachments: Array<{ label: string; assetId?: string }>;
 };
 
 export type ProgramOption = { id: string; title: string; school: string | null };
 
 // ---- Mapping --------------------------------------------------------------------
 
-export const WEEKDAYS: Weekday[] = ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"];
-
-export const emptySlots = (): WeeklySlots =>
-  Object.fromEntries(WEEKDAYS.map((d) => [d, [] as number[]])) as unknown as WeeklySlots;
-
-function toAvailability(a: ApiAvailability | null | undefined): Availability | null {
-  if (!a) return null;
-  const slots = emptySlots();
-  for (const s of a.slots ?? []) if (slots[s.dayOfWeek] && !slots[s.dayOfWeek].includes(s.slotIndex)) slots[s.dayOfWeek].push(s.slotIndex);
-  for (const d of WEEKDAYS) slots[d].sort((x, y) => x - y);
-  return { maxStudents: a.maxStudents ?? null, currentStudents: a.currentStudentCount ?? 0, slots };
-}
-
 const date = (iso: string | null | undefined) => (iso ? new Date(iso) : null);
 
-function toApplication(a: ApiApplication): MentorApplication {
+/** "MissedSessionsNoShow" → "Missed sessions no show". */
+export const humanize = (code: string) =>
+  code.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/^./, (c) => c.toUpperCase()).replace(/ ([A-Z])/g, (_, c: string) => ` ${c.toLowerCase()}`);
+
+const APPLICATION_STATUSES: ApplicationStatus[] = ["Draft", "Submitted", "ChangesRequested", "Approved", "Rejected"];
+const toStatus = (s: string | null | undefined) => (APPLICATION_STATUSES.includes(s as ApplicationStatus) ? (s as ApplicationStatus) : null);
+
+/** "NearFull" → "Near Full". */
+const toCapacity = (c: string | null | undefined) => (c ? c.replace(/([a-z])([A-Z])/g, "$1 $2") : null);
+
+/** A rating of 0 with no raters means "not rated yet". */
+const toRating = (value: number | null | undefined, count?: number) => (value == null || (count === 0 && !value) ? null : value);
+
+const nameOf = (p: { fullName?: string | null; email?: string } | null | undefined, fallback: string) =>
+  p?.fullName?.trim() || p?.email || fallback;
+
+const toMentorProgram = (p: ApiMentorProgram): MentorProgram => ({
+  programId: p.programId,
+  title: p.title,
+  roles: [p.mentor && ("Instructor" as const), p.advisor && ("Program Advisor" as const)].filter(Boolean) as MentorRole[],
+  assignedAt: date(p.assignedAt),
+  mentees: p.menteeCount,
+});
+
+const toCandidate = (m: ApiMentorRow): MentorCandidate => ({
+  id: m.id,
+  name: nameOf(m, "Unnamed mentor"),
+  email: m.email,
+  status: toStatus(m.applicationStatus),
+  expertise: m.expertise ?? [],
+  experience: m.totalYearsExperience,
+  systemRating: m.systemRating,
+  adminRating: m.adminRating ?? null,
+  submittedAt: date(m.submittedAt),
+  reviewedAt: date(m.reviewedAt),
+});
+
+const toAssigned = (m: ApiAssignedMentor): AssignedMentor => ({
+  id: m.id,
+  name: nameOf(m, "Unnamed mentor"),
+  email: m.email,
+  programs: m.programs.map(toMentorProgram),
+  students: m.currentStudentCount,
+  maxStudents: m.maxStudents,
+  capacity: toCapacity(m.capacity),
+  averageRating: toRating(m.averageRating, m.ratingCount),
+  ratingCount: m.ratingCount,
+});
+
+function toMentor(m: ApiMentor): MentorDetail {
+  const a = m.application;
   return {
-    id: a.id,
-    mentorUserId: a.mentorUserId,
-    status: a.status as ApplicationStatus,
-    name: a.legalFullName?.trim() || a.mentorUser?.fullName?.trim() || a.mentorUser?.email || "Unnamed applicant",
-    email: a.mentorUser?.email ?? "",
-    bio: a.professionalBio ?? "",
-    country: a.country,
-    education: a.highestEducationalLevel?.label ?? null,
-    experience: a.totalYearsExperience,
-    expertise: (a.expertiseSelections ?? []).map((e) => ({ skill: e.expertiseArea?.label ?? "Expertise", years: e.yearsOfExperience })),
-    link: a.linkedinOrPortfolioUrl,
-    idDocumentType: a.idDocumentType,
-    idDocumentAssetId: a.governmentIdImageAsset?.id ?? null,
-    selfieAssetId: a.selfieImageAsset?.id ?? null,
-    agreementsAccepted: !!(a.hasAcceptedTermsAndConditions && a.hasAcceptedPrivacyPolicy && a.hasAcceptedCodeOfConduct),
-    submittedAt: date(a.submittedAt),
-    reviewedAt: date(a.reviewedAt),
-    rejectionReason: a.rejectionReason,
-    adminNotes: a.adminNotes,
-    availability: toAvailability(a.mentorUser?.mentorAvailability),
+    id: m.id,
+    name: nameOf(m, a?.legalFullName?.trim() || "Unnamed mentor"),
+    email: m.email,
+    status: m.accountLabel,
+    suspensionReason: m.suspensionReason,
+    applicationStatus: toStatus(a?.status),
+    bio: a?.professionalBio ?? "",
+    country: a?.country ?? null,
+    education: a?.highestEducationalLevel?.label ?? null,
+    experience: a?.totalYearsExperience ?? null,
+    expertise: (a?.expertise ?? []).map((e) => ({ skill: e.label, years: e.yearsOfExperience })),
+    link: a?.linkedinOrPortfolioUrl ?? null,
+    introVideo: a?.introVideoUrl ?? null,
+    systemRating: a?.systemRating ?? null,
+    adminRating: a?.adminRating ?? null,
+    averageRating: toRating(m.averageRating, m.ratingCount),
+    ratingCount: m.ratingCount ?? 0,
+    submittedAt: date(a?.submittedAt),
+    reviewedAt: date(a?.reviewedAt),
+    rejectionReason: a?.rejectionReason ?? null,
+    idDocumentAssetId: a?.governmentIdImage?.id ?? null,
+    selfieAssetId: a?.selfieImage?.id ?? null,
+    certificateAssetIds: (a?.certificates ?? []).map((c) => c.mediaAsset?.id ?? c.id),
+    students: m.currentStudentCount ?? 0,
+    maxStudents: m.maxStudents ?? null,
+    capacity: toCapacity(m.capacity),
+    programs: (m.programs ?? []).map(toMentorProgram),
   };
 }
 
-const personName = (p: { fullName?: string | null; email?: string } | null | undefined, fallback: string) =>
-  p?.fullName?.trim() || p?.email || fallback;
+/** The first of these fields that holds text / a date. */
+const pick = (e: ApiActivityEntry, keys: string[]) => {
+  for (const k of keys) if (typeof e[k] === "string" && e[k]) return e[k] as string;
+  return null;
+};
+
+function toActivityEntry(kind: MentorActivity["kind"], e: ApiActivityEntry, i: number): MentorActivity {
+  const student = e.student as ApiPerson;
+  const title =
+    pick(e, ["title", "label", "topic", "comment", "summary"]) ??
+    (kind === "session" ? `Session${student ? ` with ${nameOf(student, "a student")}` : ""}` : "Feedback");
+  return {
+    id: pick(e, ["id"]) ?? `${kind}-${i}`,
+    kind,
+    title,
+    at: date(pick(e, ["endedAt", "startsAt", "scheduledAt", "createdAt", "submittedAt"])),
+    status: pick(e, ["status"]),
+  };
+}
+
+function toMentorProgramDetail(d: ApiMentorProgramDetail): MentorProgramDetail {
+  const activity = [
+    ...d.activity.sessions.map((e, i) => toActivityEntry("session", e, i)),
+    ...d.activity.feedback.map((e, i) => toActivityEntry("feedback", e, i)),
+  ].sort((a, b) => (b.at?.getTime() ?? 0) - (a.at?.getTime() ?? 0));
+  return {
+    activity,
+    sessionsCompleted: d.performance.sessionsCompletedCount,
+    avgDurationMinutes: d.performance.averageDurationMinutes,
+    avgResponseMinutes: d.performance.averageResponseTimeMinutes,
+    averageRating: d.performance.averageRating,
+    mentees: d.mentees.map((m) => ({
+      id: m.id,
+      name: m.fullName?.trim() || "Student",
+      progress: Math.min(100, Math.max(0, Math.round(m.courseProgressPercent ?? 0))),
+      lastSessionAt: date(m.lastSessionAt),
+    })),
+  };
+}
 
 function toReport(r: ApiReport): MentorshipReport {
   return {
     id: r.id,
     mentorAssignmentId: r.mentorAssignmentId,
     reportedUserId: r.reportedUserId,
-    reporter: personName(r.studentUser ?? r.student, "A student"),
-    reported: r.reportedUser ? personName(r.reportedUser, "") || null : null,
+    reporter: nameOf(r.student, "A student"),
+    reported: nameOf(r.reportedUser, `Unknown ${r.targetRole.toLowerCase()}`),
     targetRole: r.targetRole,
     category: r.category,
     description: r.description ?? "",
@@ -191,16 +386,11 @@ function toReport(r: ApiReport): MentorshipReport {
     createdAt: new Date(r.createdAt),
     handledAt: date(r.handledAt),
     attachments: (r.attachments ?? []).map((f, i) => ({
-      label: f.fileName ?? `Attachment ${i + 1}`,
-      assetId: f.mediaAssetId ?? f.id,
-      url: f.secureUrl ?? f.url,
+      label: `Attachment ${i + 1}`,
+      assetId: f.mediaAsset?.id ?? f.mediaAssetId ?? f.id,
     })),
   };
 }
-
-/** "MissedSessionsNoShow" → "Missed sessions no show". */
-export const humanize = (code: string) =>
-  code.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/^./, (c) => c.toUpperCase()).replace(/ ([A-Z])/g, (_, c: string) => ` ${c.toLowerCase()}`);
 
 // ---- Queries --------------------------------------------------------------------
 
@@ -212,25 +402,79 @@ async function fetchAllCursor<T>(path: string, query: Record<string, string | un
   const items: T[] = [];
   let cursor: string | undefined;
   do {
-    const res = await api<CursorPage<T>>(path, { query: { ...query, limit: 100, cursor } });
+    const res = await api<CursorPage<T>>(path, { query: { ...query, limit: 50, cursor } });
     items.push(...res.items);
     cursor = res.hasNext && res.nextCursor ? res.nextCursor : undefined;
   } while (cursor);
   return items;
 }
 
-/** All mentor applications, every status. The review page reads one from this list (there is no single-application endpoint). */
-export function useMentorApplications() {
+export function useMentorSummary() {
   return useQuery({
-    queryKey: [ROOT, "applications"],
-    queryFn: async () => (await fetchAllCursor<ApiApplication>("/mentor-application/admin")).map(toApplication),
+    queryKey: [ROOT, "mentors", "summary"],
+    queryFn: async (): Promise<MentorSummary> => {
+      const s = await api<ApiMentorSummary>("/mentors/admin/summary");
+      return { pending: s.pendingReviewCount, total: s.totalMentors, instructors: s.mentorCount, advisors: s.programAdvisorCount };
+    },
+  });
+}
+
+/** Applications waiting for review (`section=pending`). Search and filters run in the browser. */
+export function usePendingMentors() {
+  return useQuery({
+    queryKey: [ROOT, "mentors", "pending"],
+    queryFn: async () => (await fetchAllCursor<ApiMentorRow>("/mentors/admin", { section: "pending" })).map(toCandidate),
+  });
+}
+
+/** Approved mentors with at least one program (`section=assigned`). */
+export function useAssignedMentors() {
+  return useQuery({
+    queryKey: [ROOT, "mentors", "assigned"],
+    queryFn: async () => (await fetchAllCursor<ApiAssignedMentor>("/mentors/admin", { section: "assigned" })).map(toAssigned),
+  });
+}
+
+/** Approved mentors without a program yet (`section=unassigned`). */
+export function useUnassignedMentors() {
+  return useQuery({
+    queryKey: [ROOT, "mentors", "unassigned"],
+    queryFn: async () => (await fetchAllCursor<ApiMentorRow>("/mentors/admin", { section: "unassigned" })).map(toCandidate),
+  });
+}
+
+/** Applications sent back, rejected or not submitted yet (the free `statuses` filter). */
+export function useOtherApplications() {
+  return useQuery({
+    queryKey: [ROOT, "mentors", "other"],
+    queryFn: async () =>
+      (await fetchAllCursor<ApiMentorRow>("/mentors/admin", { statuses: "ChangesRequested,Rejected,Draft" })).map(toCandidate),
+  });
+}
+
+/** One mentor: application, ratings, capacity and programs. */
+export function useMentor(mentorId: string) {
+  return useQuery({
+    queryKey: [ROOT, "mentors", mentorId],
+    queryFn: async () => toMentor(await api<ApiMentor>(`/mentors/admin/${encodeURIComponent(mentorId)}`)),
+  });
+}
+
+/** A mentor's work in one program: activity, performance and mentees. */
+export function useMentorProgram(mentorId: string, programId: string) {
+  return useQuery({
+    queryKey: [ROOT, "mentors", mentorId, "programs", programId],
+    queryFn: async () =>
+      toMentorProgramDetail(
+        await api<ApiMentorProgramDetail>(`/mentors/admin/${encodeURIComponent(mentorId)}/programs/${encodeURIComponent(programId)}`),
+      ),
   });
 }
 
 export function useMentorshipReports() {
   return useQuery({
     queryKey: [ROOT, "reports"],
-    queryFn: async () => (await fetchAllCursor<ApiReport>("/mentorship/admin/reports")).map(toReport),
+    queryFn: async () => (await fetchAllCursor<ApiReport>("/mentors/admin/reports")).map(toReport),
   });
 }
 
@@ -259,50 +503,41 @@ export function useUserMutation<TVars, TResult = unknown>(fn: (vars: TVars) => P
 
 export type Decision = "approve" | "reject" | "request-changes";
 
-/** Approve, reject or send back an application. `reason` and `adminNotes` are optional. */
-export const decideApplication = ({
-  mentorUserId,
-  decision,
-  reason,
-  adminNotes,
-}: {
-  mentorUserId: string;
-  decision: Decision;
-  reason?: string;
-  adminNotes?: string;
-}) =>
-  api(`/mentor-application/admin/${mentorUserId}/${decision}`, {
+const mentorPath = (mentorId: string) => `/mentors/admin/${encodeURIComponent(mentorId)}`;
+
+/** Approve (no body), reject or send back an application. */
+export const decideApplication = ({ mentorId, decision, reason }: { mentorId: string; decision: Decision; reason?: string }) =>
+  api(`${mentorPath(mentorId)}/${decision}`, {
     method: "POST",
-    body: { reason: reason?.trim() || undefined, adminNotes: adminNotes?.trim() || undefined },
+    body: decision === "approve" ? undefined : { reason: reason?.trim() ?? "" },
   });
 
-/** One program per call; there's no role or unassign endpoint. */
-export async function assignMentor({ mentorUserId, programIds }: { mentorUserId: string; programIds: string[] }) {
-  for (const programId of programIds) {
-    await api("/mentorship/admin/programs/assign-mentor", { method: "POST", body: { mentorUserId, programId } });
-  }
-}
-
-/** Replaces the mentor's weekly slots (lowercase day keys → slot indexes) and capacity. */
-export const updateAvailability = ({
-  mentorUserId,
-  slots,
-  maxStudents,
-}: {
-  mentorUserId: string;
-  slots: WeeklySlots;
-  maxStudents: number | null;
-}) =>
-  api(`/mentorship/admin/mentors/${mentorUserId}/availability`, {
-    method: "POST",
+/**
+ * Replaces the mentor's program assignments with `programs` — a program left
+ * out is unassigned. Each program needs at least one role.
+ */
+export const setMentorPrograms = ({ mentorId, programs }: { mentorId: string; programs: Array<{ programId: string; roles: MentorRole[] }> }) =>
+  api(`${mentorPath(mentorId)}/programs`, {
+    method: "PUT",
     body: {
-      slots: Object.fromEntries(WEEKDAYS.map((d) => [d.toLowerCase(), slots[d]])),
-      ...(maxStudents != null && { maxStudents }),
+      programs: programs.map((p) => ({ programId: p.programId, mentor: p.roles.includes("Instructor"), advisor: p.roles.includes("Program Advisor") })),
     },
   });
 
+/** Admin rating, 1–5. */
+export const rateMentor = ({ mentorId, rating }: { mentorId: string; rating: number }) =>
+  api(`${mentorPath(mentorId)}/rating`, { method: "PATCH", body: { adminRating: rating } });
+
+export const notifyMentor = ({ id, subject, message }: { id: string; subject: string; message: string }) =>
+  api(`${mentorPath(id)}/notify`, { method: "POST", body: { subject, message } });
+
+export const suspendMentor = ({ id, reason }: { id: string; reason: string }) =>
+  api(`${mentorPath(id)}/suspend`, { method: "POST", body: { reason } });
+
+export const reinstateMentor = ({ id }: { id: string }) => api(`${mentorPath(id)}/reinstate`, { method: "POST" });
+
 export const updateReportStatus = ({ id, status, adminNotes }: { id: string; status: ReportStatus; adminNotes: string }) =>
-  api(`/mentorship/admin/reports/${id}/status`, {
+  api(`/mentors/admin/reports/${encodeURIComponent(id)}/status`, {
     method: "PATCH",
     body: { status, adminNotes: adminNotes.trim() || undefined },
   });
@@ -655,3 +890,70 @@ export function useStudentCampaigns(studentId: string) {
     staleTime: 60_000,
   });
 }
+
+// ---- Student actions and mentor assignment -----------------------------------------
+
+const studentPath = (studentId: string) => `/students/admin/${encodeURIComponent(studentId)}`;
+
+export const notifyStudent = ({ id, subject, message }: { id: string; subject: string; message: string }) =>
+  api(`${studentPath(id)}/notify`, { method: "POST", body: { subject, message } });
+
+export const suspendStudent = ({ id, reason }: { id: string; reason: string }) =>
+  api(`${studentPath(id)}/suspend`, { method: "POST", body: { reason } });
+
+export const reinstateStudent = ({ id }: { id: string }) => api(`${studentPath(id)}/reinstate`, { method: "POST" });
+
+type ApiAssignee = { id: string; fullName: string | null; email: string; userType: string };
+
+/** Someone who can be an enrollment's mentor or advisor. Names repeat on staging, so the label carries the email. */
+export type Assignee = { id: string; name: string; label: string };
+
+const toAssignee = (p: ApiAssignee): Assignee => {
+  const name = p.fullName?.trim() || p.email;
+  return { id: p.id, name, label: `${name} (${p.email})` };
+};
+
+export type EnrollmentAssignment = { mentor: Assignee | null; advisor: Assignee | null };
+
+/** The enrollment's current mentor and advisor, both null when it isn't matched yet. */
+export function useEnrollmentAssignment(studentId: string, enrollmentId: string | null) {
+  return useQuery({
+    queryKey: [ROOT, "students", studentId, enrollmentId, "assignment"],
+    enabled: !!enrollmentId,
+    queryFn: async (): Promise<EnrollmentAssignment> => {
+      const a = await api<{ mentor: ApiAssignee | null; advisor: ApiAssignee | null } | null>(
+        `${enrollmentPath(studentId, enrollmentId!)}/assignment`,
+      );
+      return { mentor: a?.mentor ? toAssignee(a.mentor) : null, advisor: a?.advisor ? toAssignee(a.advisor) : null };
+    },
+  });
+}
+
+/** Who can be picked as this enrollment's mentor and advisor. */
+export function useAssignmentOptions(studentId: string, enrollmentId: string | null) {
+  return useQuery({
+    queryKey: [ROOT, "students", studentId, enrollmentId, "assignment-options"],
+    enabled: !!enrollmentId,
+    queryFn: async () => {
+      const o = await api<{ mentors: ApiAssignee[]; advisors: ApiAssignee[] }>(`${enrollmentPath(studentId, enrollmentId!)}/assignment-options`);
+      return { mentors: o.mentors.map(toAssignee), advisors: o.advisors.map(toAssignee) };
+    },
+  });
+}
+
+/** Sets the enrollment's mentor and/or advisor; an id left out isn't changed. */
+export const updateEnrollmentAssignment = ({
+  studentId,
+  enrollmentId,
+  mentorId,
+  advisorId,
+}: {
+  studentId: string;
+  enrollmentId: string;
+  mentorId: string | null;
+  advisorId: string | null;
+}) =>
+  api(`${enrollmentPath(studentId, enrollmentId)}/assignment`, {
+    method: "PATCH",
+    body: { ...(mentorId && { mentorId }), ...(advisorId && { advisorId }) },
+  });

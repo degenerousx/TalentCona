@@ -1,58 +1,48 @@
 "use client";
 
 import Link from "next/link";
+import { PageHeader } from "@/components/ui/PageHeader";
+import { useRouter } from "next/navigation";
 import { useCallback, useState } from "react";
-import { AwardIcon, BriefcaseIcon, CircleCheckIcon, CircleXIcon, ClockIcon, GraduationCapIcon, LinkIcon } from "@/components/icons";
+import { AwardIcon, BriefcaseIcon, CircleCheckIcon, CircleXIcon, ClockIcon, GraduationCapIcon, LinkIcon, StarIcon } from "@/components/icons";
+import { toast } from "sonner";
+import { ConfirmModal } from "@/components/ui/ConfirmModal";
 import { ErrorState, LoadingState, describeError } from "@/components/ui/States";
 import { openMedia } from "@/lib/media";
-import {
-  decideApplication,
-  humanize,
-  useMentorApplications,
-  useUserMutation,
-  type ApplicationStatus,
-  type Decision,
-  type MentorApplication,
-} from "../api";
+import { decideApplication, humanize, useMentor, useUserMutation, type ApplicationStatus, type Decision, type MentorDetail } from "../api";
 import { applicantInitials } from "../data/mentorApplications";
+import AdminRating from "./AdminRating";
 import styles from "./MentorReview.module.css";
 import RejectDialog from "../shared/RejectDialog";
-import SuccessDialog from "../shared/SuccessDialog";
 
 const STATUS_BADGE: Record<ApplicationStatus, { label: string; className: string }> = {
-  Draft: { label: "Draft", className: styles.pending },
+  Draft: { label: "Not Submitted", className: styles.pending },
   Submitted: { label: "Pending Review", className: styles.pending },
   ChangesRequested: { label: "Changes Requested", className: styles.pending },
   Approved: { label: "Approved", className: styles.approved },
   Rejected: { label: "Rejected", className: styles.rejected },
 };
 
-const DECISION_COPY: Record<Decision, { title: string; label: string; placeholder: string; submit: string; done: string }> = {
-  approve: {
-    title: "Approve Application",
-    label: "Note to the mentor (optional)",
-    placeholder: "Anything the mentor should know…",
-    submit: "Approve",
-    done: "Mentorship Application Approved Successfully !",
-  },
+/** Request changes and reject ask for feedback; approve only asks to confirm (it takes no body). */
+const FEEDBACK_COPY: Record<Exclude<Decision, "approve">, { title: string; label: string; placeholder: string; submit: string; done: string }> = {
   "request-changes": {
     title: "Request Changes",
     label: "What needs to change",
     placeholder: "Tell the applicant what to fix before resubmitting…",
     submit: "Send Request",
-    done: "Changes Requested Successfully !",
+    done: "Changes requested. The applicant will be asked to update their application.",
   },
   reject: {
     title: "Reject Application",
     label: "Rejection Feedback",
     placeholder: "Provide constructive feedback for rejection...",
     submit: "Submit",
-    done: "Mentorship Application Rejected Successfully !",
+    done: "Application rejected.",
   },
 };
 
 /** Only open web addresses — a javascript: link from an applicant must never run here. */
-function isWebUrl(value: string) {
+export function isWebUrl(value: string) {
   try {
     return ["http:", "https:"].includes(new URL(value).protocol);
   } catch {
@@ -62,163 +52,182 @@ function isWebUrl(value: string) {
 
 const longDate = (d: Date) => d.toLocaleString(undefined, { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" });
 
-/** Loads the application (from the admin list — there is no single-application endpoint) and shows it. */
-export default function MentorReview({ mentorUserId }: { mentorUserId: string }) {
-  const applications = useMentorApplications();
+/** Loads the mentor (`GET /mentors/admin/:id`) and shows their application. */
+export default function MentorReview({ mentorId }: { mentorId: string }) {
+  const mentor = useMentor(mentorId);
 
-  if (applications.isPending) return <LoadingState variant="block" className="m-8" />;
-  if (applications.isError) {
+  if (mentor.isPending) return <LoadingState variant="block" className="m-8" />;
+  if (mentor.isError) {
     return (
-      <ErrorState className="m-8" title="Couldn't load this application" error={applications.error}
-        onRetry={() => applications.refetch()} retrying={applications.isFetching} />
-    );
-  }
-  const application = applications.data.find((a) => a.mentorUserId === mentorUserId);
-  if (!application) {
-    return (
-      <div className="m-8 rounded-lg bg-white p-8 text-center text-sm text-slate-600">
-        This application doesn&apos;t exist or was removed.{" "}
-        <Link href="/user-management#mentors" className="text-brand underline">
+      <div className="m-8 flex flex-col gap-4">
+        <ErrorState title="Couldn't load this application" error={mentor.error} onRetry={() => mentor.refetch()} retrying={mentor.isFetching} />
+        <Link href="/user-management#mentors" className="text-sm text-primary underline">
           Back to mentors
         </Link>
       </div>
     );
   }
-  return <ApplicationReview application={application} />;
+  return <ApplicationReview mentor={mentor.data} />;
 }
 
-function ApplicationReview({ application: a }: { application: MentorApplication }) {
+function ApplicationReview({ mentor: m }: { mentor: MentorDetail }) {
+  const router = useRouter();
   const [deciding, setDeciding] = useState<Decision | null>(null);
-  const [done, setDone] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const decide = useUserMutation(decideApplication);
   const closeDialog = useCallback(() => {
     setDeciding(null);
     setError(null);
   }, []);
-  const badge = STATUS_BADGE[a.status] ?? { label: humanize(a.status), className: styles.pending };
-  const canDecide = a.status === "Submitted";
+  const badge = m.applicationStatus ? STATUS_BADGE[m.applicationStatus] : { label: "No application", className: styles.pending };
+  const canDecide = m.applicationStatus === "Submitted";
+
+  const submit = async (decision: Decision, reason?: string) => {
+    setError(null);
+    try {
+      await decide.mutateAsync({ mentorId: m.id, decision, reason });
+      setDeciding(null);
+      if (decision === "approve") {
+        toast.success(`${m.name} is approved. Assign them to programs.`);
+        router.push(`/user-management/mentors/assign/${m.id}`);
+      } else toast.success(FEEDBACK_COPY[decision].done);
+    } catch (err) {
+      setError(describeError(err).message);
+    }
+  };
 
   return (
     <div className={styles.page}>
-      <h1 className={styles.title}>
-        <Link href="/user-management#mentors" className={styles.back} aria-label="Back to mentors">
-          <svg width="19" height="17" viewBox="0 0 19 17" fill="none" aria-hidden="true">
-            <path d="M8.5 1.6 1.6 8.5l6.9 6.9M1.6 8.5h15.8" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
-        </Link>
-        Mentor Details
-      </h1>
+      <PageHeader title="Mentor Details" backHref="/user-management#mentors" backLabel="Back to mentors" />
 
-      <section className={styles.card} aria-label={`${a.name}'s application`}>
+      <section className={styles.card} aria-label={`${m.name}'s application`}>
         <header className={styles.head}>
           <div className={styles.who}>
             <span className={styles.avatar} aria-hidden="true">
-              {applicantInitials(a.name)}
+              {applicantInitials(m.name)}
             </span>
             <div className={styles.identity}>
-              <h2 className={styles.name}>{a.name}</h2>
-              {a.email && (
-                <a href={`mailto:${a.email}`} className={styles.email}>
-                  {a.email}
+              <h2 className={styles.name}>{m.name}</h2>
+              {m.email && (
+                <a href={`mailto:${m.email}`} className={styles.email}>
+                  {m.email}
                 </a>
               )}
-              {a.submittedAt && (
+              {m.submittedAt && (
                 <span className={styles.submitted}>
-                  <ClockIcon size={12} color="#455A64" strokeWidth={2} />
-                  Submitted {longDate(a.submittedAt)}
+                  <ClockIcon size={12} className="text-gray-600" strokeWidth={2} />
+                  Submitted {longDate(m.submittedAt)}
                 </span>
               )}
             </div>
           </div>
           <span className={`${styles.badge} ${badge.className}`}>
-            {a.status === "Submitted" && <ClockIcon size={12} color="#894B00" strokeWidth={2} />}
+            {canDecide && <ClockIcon size={12} className="text-yellow-800" strokeWidth={2} />}
             {badge.label}
           </span>
         </header>
 
-        {a.bio && <p className={styles.bio}>{a.bio}</p>}
+        {m.bio && <p className={styles.bio}>{m.bio}</p>}
 
         <dl className={styles.details}>
-          {a.education && (
+          {m.education && (
             <div className={styles.detail}>
               <dt>Education</dt>
               <dd>
-                <GraduationCapIcon size={16} color="#722FFF" strokeWidth={1.67} />
-                <span>{a.education}</span>
+                <GraduationCapIcon size={16} className="text-accent" strokeWidth={1.67} />
+                <span>{m.education}</span>
               </dd>
             </div>
           )}
-          {a.experience != null && (
+          {m.experience != null && (
             <div className={styles.detail}>
               <dt>Experience</dt>
               <dd>
-                <AwardIcon size={16} color="#722FFF" strokeWidth={1.67} />
+                <AwardIcon size={16} className="text-accent" strokeWidth={1.67} />
                 <span>
-                  {a.experience} {a.experience === 1 ? "year" : "years"}
+                  {m.experience} {m.experience === 1 ? "year" : "years"}
                 </span>
               </dd>
             </div>
           )}
-          {a.country && (
+          {m.country && (
             <div className={styles.detail}>
               <dt>Country</dt>
               <dd>
-                <span>{a.country}</span>
+                <span>{m.country}</span>
               </dd>
             </div>
           )}
-          {a.expertise.length > 0 && (
+          <div className={styles.detail}>
+            <dt>System Rating</dt>
+            <dd>
+              <StarIcon />
+              <span>{m.systemRating ?? "Not rated yet"}</span>
+            </dd>
+          </div>
+          {m.expertise.length > 0 && (
             <div className={`${styles.detail} ${styles.detailWide}`}>
               <dt>Expertise</dt>
               <dd>
-                <BriefcaseIcon size={16} color="#722FFF" strokeWidth={1.67} />
+                <BriefcaseIcon size={16} className="text-accent" strokeWidth={1.67} />
                 <ul className={styles.chips}>
-                  {a.expertise.map((e) => (
+                  {m.expertise.map((e) => (
                     <li key={e.skill} className={styles.chip}>
                       {e.skill}
-                      {e.years != null && ` -${e.years} ${e.years === 1 ? "Year" : "Years"}`}
+                      {!!e.years && ` -${e.years} ${e.years === 1 ? "Year" : "Years"}`}
                     </li>
                   ))}
                 </ul>
               </dd>
             </div>
           )}
+          <div className={`${styles.detail} ${styles.detailWide}`}>
+            <dt>Admin Rating</dt>
+            <dd>
+              <AdminRating mentorId={m.id} value={m.adminRating} />
+            </dd>
+          </div>
         </dl>
 
         <div className={styles.links}>
-          {a.link && isWebUrl(a.link) && (
-            <a href={a.link} target="_blank" rel="noreferrer" className={styles.link}>
-              <LinkIcon size={14} color="#722FFF" strokeWidth={1.67} />
+          {m.link && isWebUrl(m.link) && (
+            <a href={m.link} target="_blank" rel="noreferrer" className={styles.link}>
+              <LinkIcon size={14} className="text-accent" strokeWidth={1.67} />
               LinkedIn / Portfolio
             </a>
           )}
-          {a.idDocumentAssetId && (
-            <button type="button" className={styles.link} onClick={() => void openMedia(a.idDocumentAssetId!)}>
-              <LinkIcon size={14} color="#722FFF" strokeWidth={1.67} />
-              {a.idDocumentType ? humanize(a.idDocumentType) : "ID document"}
+          {m.introVideo && isWebUrl(m.introVideo) && (
+            <a href={m.introVideo} target="_blank" rel="noreferrer" className={styles.link}>
+              <LinkIcon size={14} className="text-accent" strokeWidth={1.67} />
+              Intro video
+            </a>
+          )}
+          {m.idDocumentAssetId && (
+            <button type="button" className={styles.link} onClick={() => void openMedia(m.idDocumentAssetId!)}>
+              <LinkIcon size={14} className="text-accent" strokeWidth={1.67} />
+              ID document
             </button>
           )}
-          {a.selfieAssetId && (
-            <button type="button" className={styles.link} onClick={() => void openMedia(a.selfieAssetId!)}>
-              <LinkIcon size={14} color="#722FFF" strokeWidth={1.67} />
+          {m.selfieAssetId && (
+            <button type="button" className={styles.link} onClick={() => void openMedia(m.selfieAssetId!)}>
+              <LinkIcon size={14} className="text-accent" strokeWidth={1.67} />
               Selfie
             </button>
           )}
+          {m.certificateAssetIds.map((id, i) => (
+            <button key={id} type="button" className={styles.link} onClick={() => void openMedia(id)}>
+              <LinkIcon size={14} className="text-accent" strokeWidth={1.67} />
+              {m.certificateAssetIds.length > 1 ? `Certificate ${i + 1}` : "Certificate"}
+            </button>
+          ))}
         </div>
 
-        <p className="px-1 text-sm leading-5 text-slate-600">
-          Agreements (terms, privacy policy, code of conduct):{" "}
-          <strong className={a.agreementsAccepted ? "text-success" : "text-danger"}>
-            {a.agreementsAccepted ? "all accepted" : "not all accepted"}
-          </strong>
-        </p>
-
-        {(a.rejectionReason || a.adminNotes) && (
+        {m.rejectionReason && (
           <div className="rounded-lg bg-slate-50 px-4 py-3 text-sm leading-5 text-slate-700">
-            {a.reviewedAt && <p className="mb-1 text-xs text-slate-500">Reviewed {longDate(a.reviewedAt)}</p>}
-            {a.rejectionReason && <p><strong>Feedback:</strong> {a.rejectionReason}</p>}
-            {a.adminNotes && <p><strong>Admin notes:</strong> {a.adminNotes}</p>}
+            {m.reviewedAt && <p className="mb-1 text-xs text-slate-500">Reviewed {longDate(m.reviewedAt)}</p>}
+            <p>
+              <strong>Feedback:</strong> {m.rejectionReason}
+            </p>
           </div>
         )}
 
@@ -226,57 +235,60 @@ function ApplicationReview({ application: a }: { application: MentorApplication 
           {canDecide ? (
             <div className={styles.actions}>
               <button type="button" className={styles.reject} onClick={() => setDeciding("reject")}>
-                <CircleXIcon size={16} color="#F44336" strokeWidth={1.67} />
+                <CircleXIcon size={16} className="text-danger" strokeWidth={1.67} />
                 Reject
               </button>
               <button type="button" className={styles.undo} onClick={() => setDeciding("request-changes")}>
                 Request changes
               </button>
               <button type="button" className={styles.approve} onClick={() => setDeciding("approve")}>
-                <CircleCheckIcon size={16} color="#FFFFFF" strokeWidth={1.67} />
+                <CircleCheckIcon size={16} className="text-white" strokeWidth={1.67} />
                 Approve
               </button>
             </div>
-          ) : a.status === "Approved" ? (
+          ) : m.applicationStatus === "Approved" ? (
             <div className={styles.actions}>
-              <Link href={`/user-management/mentors/assign/${a.mentorUserId}`} className={styles.approve}>
+              <Link href={`/user-management/mentors/${m.id}`} className={styles.undo}>
+                View profile
+              </Link>
+              <Link href={`/user-management/mentors/assign/${m.id}`} className={styles.approve}>
                 Assign to programs
               </Link>
             </div>
           ) : (
             <p className="text-sm text-slate-500">
-              {a.status === "ChangesRequested"
+              {m.applicationStatus === "ChangesRequested"
                 ? "Waiting for the applicant to update and resubmit."
-                : a.status === "Draft"
+                : m.applicationStatus === "Draft"
                   ? "The applicant hasn't submitted this application yet."
-                  : "This application has been decided."}
+                  : `This application was ${humanize(m.applicationStatus ?? "decided").toLowerCase()}.`}
             </p>
           )}
         </footer>
       </section>
 
-      {deciding && (
+      {deciding === "approve" && (
+        <ConfirmModal title="Approve Application" confirmLabel="Approve" onClose={closeDialog} onConfirm={() => decide.mutateAsync({ mentorId: m.id, decision: "approve" }).then(() => {
+          setDeciding(null);
+          toast.success(`${m.name} is approved. Assign them to programs.`);
+          router.push(`/user-management/mentors/assign/${m.id}`);
+        })}>
+          Approve {m.name} as a mentor? You can assign them to programs next.
+        </ConfirmModal>
+      )}
+      {deciding && deciding !== "approve" && (
         <RejectDialog
-          title={DECISION_COPY[deciding].title}
-          label={DECISION_COPY[deciding].label}
-          placeholder={DECISION_COPY[deciding].placeholder}
-          submitLabel={DECISION_COPY[deciding].submit}
+          title={FEEDBACK_COPY[deciding].title}
+          label={FEEDBACK_COPY[deciding].label}
+          placeholder={FEEDBACK_COPY[deciding].placeholder}
+          submitLabel={FEEDBACK_COPY[deciding].submit}
+          danger={deciding === "reject"}
           pending={decide.isPending}
           error={error}
           onClose={closeDialog}
-          onSubmit={async (text) => {
-            setError(null);
-            try {
-              await decide.mutateAsync({ mentorUserId: a.mentorUserId, decision: deciding, reason: text });
-              setDone(DECISION_COPY[deciding].done);
-              setDeciding(null);
-            } catch (err) {
-              setError(describeError(err).message);
-            }
-          }}
+          onSubmit={(text) => submit(deciding, text)}
         />
       )}
-      {done && <SuccessDialog title={done} onClose={() => setDone(null)} />}
     </div>
   );
 }

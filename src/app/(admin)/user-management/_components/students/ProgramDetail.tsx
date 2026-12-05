@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { BackLink } from "@/components/ui/PageHeader";
 import { useState } from "react";
 import { ActivityIcon, CalendarIcon, ClockIcon, DollarSignIcon, FileTextIcon, LaptopIcon, MessageSquareIcon, VideoIcon } from "@/components/icons";
 import { LoadingState, QueryState, describeError } from "@/components/ui/States";
@@ -21,11 +21,11 @@ type Tab = (typeof TABS)[number];
 
 /** Icon by activity `action` (only MENTORSHIP_SESSION_COMPLETED seen so far). */
 function activityIcon(action: string) {
-  if (action.includes("SESSION")) return <VideoIcon size={16} color="#00A63E" />;
-  if (action.includes("PAYMENT")) return <DollarSignIcon size={16} color="#00A63E" />;
-  if (action.includes("SUBMI") || action.includes("PROJECT")) return <FileTextIcon size={16} color="#155DFC" />;
-  if (action.includes("MESSAGE")) return <MessageSquareIcon size={16} color="#155DFC" />;
-  return <ActivityIcon size={16} color="#4A5565" />;
+  if (action.includes("SESSION")) return <VideoIcon size={16} className="text-green-600" />;
+  if (action.includes("PAYMENT")) return <DollarSignIcon size={16} className="text-green-600" />;
+  if (action.includes("SUBMI") || action.includes("PROJECT")) return <FileTextIcon size={16} className="text-blue-600" />;
+  if (action.includes("MESSAGE")) return <MessageSquareIcon size={16} className="text-blue-600" />;
+  return <ActivityIcon size={16} className="text-gray-600" />;
 }
 
 function PersonCard({ name, role, tone }: { name: string | null; role: string; tone: "mentor" | "advisor" }) {
@@ -81,9 +81,9 @@ function Overview({ studentId, enrollment: e }: { studentId: string; enrollment:
                 <div className={styles.activityBody}>
                   <p className={styles.activityTitle}>{a.label}</p>
                   <p className={styles.activityMeta}>
-                    <CalendarIcon size={14} color="#4A5565" strokeWidth={1.67} />
+                    <CalendarIcon size={14} className="text-gray-600" strokeWidth={1.67} />
                     <time dateTime={a.at.toISOString()}>{formatDate(a.at)}</time>
-                    <ClockIcon size={14} color="#4A5565" strokeWidth={1.67} />
+                    <ClockIcon size={14} className="text-gray-600" strokeWidth={1.67} />
                     <span>{formatTime(a.at)}</span>
                   </p>
                 </div>
@@ -107,7 +107,7 @@ function Overview({ studentId, enrollment: e }: { studentId: string; enrollment:
 
         <div className={`${styles.info} ${styles.infoFunding}`}>
           <h3 className={styles.infoTitle}>
-            <DollarSignIcon size={18} color="#9810FA" />
+            <DollarSignIcon size={18} className="text-purple-600" />
             <span>Funding</span>
           </h3>
           <p className={styles.infoText}>
@@ -126,7 +126,7 @@ function Overview({ studentId, enrollment: e }: { studentId: string; enrollment:
 
         <div className={`${styles.info} ${styles.infoActive}`}>
           <h3 className={styles.infoTitle}>
-            <ActivityIcon size={18} color="#4A5565" strokeWidth={1.5} />
+            <ActivityIcon size={18} className="text-gray-600" strokeWidth={1.5} />
             <span>Last Active</span>
           </h3>
           <p className={styles.infoText}>{e.lastActiveAt ? `${formatDate(e.lastActiveAt)}, ${formatTime(e.lastActiveAt)}` : "No activity yet"}</p>
@@ -144,15 +144,13 @@ export default function ProgramDetail({ studentId, enrollmentId }: { studentId: 
   return (
     <div className={styles.page}>
       <div className={styles.backRow}>
-        <Link href={`/user-management/${studentId}`} className={styles.back}>
-          ← Back
-        </Link>
+        <BackLink href={`/user-management/${studentId}`} />
       </div>
 
       <QueryState query={student} errorTitle="Couldn't load this student" loading={<LoadingState variant="block" label="Loading student…" />}>
         {(s) => (
           <>
-            <StudentHero student={s} subtitle={enrollment.data?.title} />
+            <StudentHero student={s} subtitle={enrollment.data?.title} enrollmentId={enrollmentId} />
 
             <section className={styles.card} aria-label={`${enrollment.data?.title ?? "Program"} details`}>
               <div className={styles.tabs} role="tablist" aria-label="Program details">

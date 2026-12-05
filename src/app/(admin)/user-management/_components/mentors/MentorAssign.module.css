@@ -19,7 +19,7 @@
   font-size: 12px;
   font-weight: 500;
   line-height: 16px;
-  color: #9e9e9e;
+  color: var(--color-muted);
   text-transform: uppercase;
   white-space: nowrap;
 }
@@ -41,7 +41,7 @@
 .statWide {
   gap: 8px !important;
   font-weight: 500;
-  color: #3a3a3a;
+  color: var(--color-ink);
 }
 
 .stat:nth-child(1) {
@@ -57,7 +57,7 @@
 }
 
 .score {
-  color: #101828;
+  color: var(--color-gray-900);
 }
 
 /* ---------- Assignment ---------- */
@@ -72,7 +72,7 @@
   gap: 12px;
   min-height: 124px;
   padding: 16px 16px 0;
-  background: #eff6ff;
+  background: var(--color-blue-50);
   border-radius: 8px;
 }
 
@@ -93,7 +93,7 @@
   font-size: 16px;
   font-weight: 600;
   line-height: 24px;
-  color: #1c398e;
+  color: var(--color-blue-900);
   transform: translateY(-2.11px);
 }
 
@@ -107,7 +107,7 @@
   list-style: none;
   font-size: 14px;
   line-height: 20px;
-  color: #193cb8;
+  color: var(--color-blue-800);
 }
 
 .rolesList b {
@@ -131,12 +131,12 @@
   width: calc(100% - 0.22px);
   height: 41px;
   padding: 8px 16px 8px 40px;
-  background: #ffffff;
-  border: 0.89px solid #d1d5dc;
+  background: var(--color-white);
+  border: 0.89px solid var(--color-gray-300);
   border-radius: 8px;
   outline: none;
   font: 400 16px/20px var(--font-outfit), sans-serif;
-  color: #3a3a3a;
+  color: var(--color-ink);
 }
 
 .search input::placeholder {
@@ -144,7 +144,7 @@
 }
 
 .search input:focus {
-  border-color: #a5a0e0;
+  border-color: var(--color-primary);
   box-shadow: 0 0 0 3px rgba(48, 42, 145, 0.08);
 }
 
@@ -173,18 +173,18 @@
   gap: 12px;
   min-height: 79.56px;
   padding: 17.78px 17.78px 14.22px;
-  border: 1.78px solid #e5e7eb;
+  border: 1.78px solid var(--color-gray-200);
   border-radius: 8px;
 }
 
 .program:hover {
-  border-color: #d1d5dc;
+  border-color: var(--color-gray-300);
 }
 
 .programOn,
 .programOn:hover {
-  background: #faf5ff;
-  border-color: #9810fa;
+  background: var(--color-purple-50);
+  border-color: var(--color-purple-600);
 }
 
 /* Browsers round the 1.78px border down, so pin the design's height for the open card too. */
@@ -207,7 +207,7 @@
 .programHead:focus-within svg,
 .roleChoice:focus-within svg {
   border-radius: 4px;
-  outline: 2px solid #a5a0e0;
+  outline: 2px solid var(--color-primary);
   outline-offset: -1px;
 }
 
@@ -222,14 +222,14 @@
   font-size: 16px;
   font-weight: 600;
   line-height: 24px;
-  color: #101828;
+  color: var(--color-gray-900);
   transform: translateY(-2.11px);
 }
 
 .programTrack {
   font-size: 14px;
   line-height: 20px;
-  color: #4a5565;
+  color: var(--color-gray-600);
 }
 
 .roleChoices {
@@ -247,7 +247,7 @@
   font-size: 14px;
   font-weight: 500;
   line-height: 20px;
-  color: #364153;
+  color: var(--color-gray-700);
   cursor: pointer;
 }
 
@@ -255,7 +255,7 @@
   padding: 16px 0;
   font-size: 14px;
   line-height: 20px;
-  color: #64748b;
+  color: var(--color-muted-foreground);
 }
 
 /* ---------- Summary ---------- */
@@ -265,7 +265,7 @@
   gap: 8px;
   min-height: 84px;
   padding: 16px 16px 0;
-  background: #f0fdf4;
+  background: var(--color-green-50);
   border-radius: 8px;
 }
 
@@ -275,7 +275,7 @@
   font-size: 16px;
   font-weight: 600;
   line-height: 24px;
-  color: #0d542b;
+  color: var(--color-green-900);
   transform: translateY(-2.11px);
 }
 
@@ -285,7 +285,7 @@
   list-style: none;
   font-size: 14px;
   line-height: 20px;
-  color: #016630;
+  color: var(--color-green-800);
 }
 
 .summaryList b {
@@ -295,7 +295,7 @@
 .summaryMissing,
 .summaryEmpty {
   font-style: italic;
-  color: #4a5565;
+  color: var(--color-gray-600);
 }
 
 /* ---------- Actions ---------- */
@@ -319,24 +319,24 @@
 .later {
   width: 143px;
   padding: 7px 12px;
-  color: #101828;
+  color: var(--color-gray-900);
 }
 
 .later:hover {
-  background: #f3f4f6;
+  background: var(--color-gray-100);
 }
 
 .assignButton {
   width: auto;
   padding: 7px 24px;
-  background: #00c853;
+  background: var(--color-success);
   border: 0;
-  color: #ffffff;
+  color: var(--color-white);
   cursor: pointer;
 }
 
 .assignButton:hover:not(:disabled) {
-  background: #00b34a;
+  background: var(--color-green-600);
 }
 
 .assignButton:disabled {

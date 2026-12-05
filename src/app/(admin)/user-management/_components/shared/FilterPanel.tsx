@@ -132,7 +132,7 @@ export function RangeField({
         />
         {type === "date" && (
           <span className={styles.calendar}>
-            <CalendarIcon size={24} color="#364153" strokeWidth={1.33} />
+            <CalendarIcon size={24} className="text-gray-700" strokeWidth={1.33} />
           </span>
         )}
       </div>
@@ -242,11 +242,11 @@ export function FilterDrawer({
       >
         <header className={styles.header}>
           <h2 id="filter-title" className={styles.title}>
-            <FilterIcon size={24} color="#101828" strokeWidth={1.67} />
+            <FilterIcon size={24} className="text-gray-900" strokeWidth={1.67} />
             <span>Filter</span>
           </h2>
           <button type="button" className={styles.close} onClick={onClose} aria-label="Close filters">
-            <XIcon size={20} color="#4A5565" strokeWidth={1.67} />
+            <XIcon size={20} className="text-gray-600" strokeWidth={1.67} />
           </button>
         </header>
 

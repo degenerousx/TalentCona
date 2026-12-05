@@ -2,10 +2,12 @@
 
 import { useId, useState } from "react";
 import { ImageIcon } from "lucide-react";
+import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
 import { ErrorState } from "@/components/ui/States";
 import { cn } from "@/lib/cn";
 import { Initial } from "./shared";
+import type { CommunityInput } from "./api";
 import type { Member } from "./data";
 
 /*
@@ -46,21 +48,24 @@ function TextArea({ className, ...props }: React.TextareaHTMLAttributes<HTMLText
   return <textarea rows={3} className={cn(control, "resize-y py-2 leading-6", className)} {...props} />;
 }
 
-function ImageDrop({ id, name, onChange }: { id: string; name?: string; onChange: (name?: string) => void }) {
+/** Picks the community icon. Shows the chosen file name, or "current icon" when editing one that has one. */
+function ImageDrop({ id, file, hasCurrent, onChange }: { id: string; file?: File; hasCurrent: boolean; onChange: (file?: File) => void }) {
   return (
     <label
       htmlFor={id}
       className="flex cursor-pointer flex-col items-center gap-2 rounded-2xl border-2 border-dashed border-gray-300 bg-white px-6 py-10 text-center text-slate-700 focus-within:border-primary hover:bg-gray-50"
     >
       <ImageIcon aria-hidden className="size-10" />
-      <span className="text-base leading-6 font-medium">{name ?? "Click to upload cover image"}</span>
-      <span className="text-sm leading-5 font-medium">PNG, JPG up to 10MB</span>
+      <span className="text-base leading-6 font-medium">
+        {file?.name ?? (hasCurrent ? "Current icon kept — click to replace it" : "Click to upload an icon")}
+      </span>
+      <span className="text-sm leading-5 font-medium">PNG, JPG or WebP</span>
       <input
         id={id}
         type="file"
-        accept="image/png,image/jpeg"
+        accept="image/png,image/jpeg,image/webp"
         className="sr-only"
-        onChange={(e) => onChange(e.target.files?.[0]?.name)}
+        onChange={(e) => onChange(e.target.files?.[0] ?? undefined)}
       />
     </label>
   );
@@ -79,42 +84,40 @@ function ModalActions({
 }) {
   return (
     <div className="flex justify-end gap-3">
-      <button
-        type="button"
-        disabled={pending}
-        onClick={onCancel}
-        className="h-11 rounded-lg border border-gray-300 px-6 text-sm leading-5 font-semibold text-gray-700 hover:bg-gray-50"
-      >
+      <Button variant="secondary" size="md" disabled={pending} onClick={onCancel}>
         Cancel
-      </button>
-      <button
-        type="submit"
-        form={formId}
-        disabled={pending}
-        className="h-11 rounded-lg bg-primary px-6 text-sm leading-5 font-semibold text-white hover:bg-primary/90"
-      >
+      </Button>
+      <Button type="submit" form={formId} size="md" loading={pending} loadingText="Saving…">
         {submitLabel}
-      </button>
+      </Button>
     </div>
   );
 }
 
-export type CommunityDraft = { name: string; description: string; cover?: string };
-
 /** Create / Edit Community (Figma 293:33615, 293:33555). Mount only while open. */
 export function CommunityFormModal({
   initial,
+  categories,
+  pending = false,
+  error,
   onClose,
   onSave,
 }: {
-  initial?: CommunityDraft;
+  /** The community being edited; leave out to create one. */
+  initial?: { name: string; description: string; category: string; hasIcon: boolean };
+  /** Existing categories, offered as suggestions. */
+  categories: string[];
+  pending?: boolean;
+  error?: unknown;
   onClose: () => void;
-  onSave: (draft: CommunityDraft) => void;
+  onSave: (input: CommunityInput) => void;
 }) {
   const formId = useId();
+  const listId = useId();
   const [name, setName] = useState(initial?.name ?? "");
   const [description, setDescription] = useState(initial?.description ?? "");
-  const [cover, setCover] = useState(initial?.cover);
+  const [category, setCategory] = useState(initial?.category ?? "");
+  const [icon, setIcon] = useState<File>();
   const editing = Boolean(initial);
 
   return (
@@ -128,6 +131,7 @@ export function CommunityFormModal({
         <ModalActions
           formId={formId}
           onCancel={onClose}
+          pending={pending}
           submitLabel={editing ? "Update Community" : "Create Community"}
         />
       }
@@ -137,35 +141,36 @@ export function CommunityFormModal({
         className="flex flex-col gap-4"
         onSubmit={(e) => {
           e.preventDefault();
-          onSave({ name: name.trim(), description: description.trim(), cover });
+          onSave({ name: name.trim(), description: description.trim(), category: category.trim(), icon });
         }}
       >
         <Field label="Community Name" required>
           {(id) => (
-            <TextInput
-              id={id}
-              required
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="Full-Stack Development"
-            />
+            <TextInput id={id} required maxLength={120} value={name} onChange={(e) => setName(e.target.value)} placeholder="Full-Stack Development" />
           )}
         </Field>
         <Field label="Description" required>
           {(id) => (
-            <TextArea
-              id={id}
-              required
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="Brief description of the community"
-            />
+            <TextArea id={id} required value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Brief description of the community" />
           )}
         </Field>
-        <Field label="Cover Image" required>
-          {(id) => <ImageDrop id={id} name={cover} onChange={setCover} />}
+        <Field label="Category" required>
+          {(id) => (
+            <>
+              <TextInput id={id} required list={listId} value={category} onChange={(e) => setCategory(e.target.value)} placeholder="Programming" />
+              <datalist id={listId}>
+                {categories.map((c) => (
+                  <option key={c} value={c} />
+                ))}
+              </datalist>
+            </>
+          )}
+        </Field>
+        <Field label="Icon">
+          {(id) => <ImageDrop id={id} file={icon} hasCurrent={!!initial?.hasIcon} onChange={setIcon} />}
         </Field>
       </form>
+      {error ? <ErrorState error={error} title={editing ? "Couldn't update the community" : "Couldn't create the community"} /> : null}
     </Modal>
   );
 }

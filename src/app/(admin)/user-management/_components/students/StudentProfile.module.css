@@ -28,8 +28,8 @@
   flex-direction: column;
   gap: 20px;
   padding: 25px;
-  background: #ffffff;
-  border: 0.89px solid #e5e7eb;
+  background: var(--color-white);
+  border: 0.89px solid var(--color-gray-200);
   border-radius: 8px;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1), 0 1px 2px -1px rgba(0, 0, 0, 0.1);
 }
@@ -39,7 +39,7 @@
   font-weight: 600;
   font-size: 18px;
   line-height: 28px;
-  color: #101828;
+  color: var(--color-gray-900);
   transform: translateY(-1.22px);
 }
 
@@ -59,7 +59,7 @@
   font-weight: 500;
   font-size: 14px;
   line-height: 20px;
-  color: #364153;
+  color: var(--color-gray-700);
 }
 
 .programs {
@@ -83,8 +83,8 @@
   /* Fixed like the design; the content overflows the padding by a few px there too. */
   height: 116px;
   padding: 20px;
-  background: #ffffff;
-  border: 1.78px solid #e5e7eb;
+  background: var(--color-white);
+  border: 1.78px solid var(--color-gray-200);
   border-radius: 8px;
   font: inherit;
   text-align: left;
@@ -98,12 +98,12 @@ a.program {
 }
 
 a.program:hover:not(.programSelected) {
-  border-color: #c4b5fd;
+  border-color: var(--color-violet-300);
 }
 
 .programSelected {
-  background: #faf5ff;
-  border-color: #722fff;
+  background: var(--color-purple-50);
+  border-color: var(--color-accent);
 }
 
 .programDone {
@@ -121,7 +121,7 @@ a.program:hover:not(.programSelected) {
   font-weight: 600;
   font-size: 16px;
   line-height: 24px;
-  color: #101828;
+  color: var(--color-gray-900);
   transform: translateY(-2.11px);
 }
 
@@ -135,44 +135,44 @@ a.program:hover:not(.programSelected) {
 }
 
 .pillActive {
-  background: #dcfce7;
-  color: #016630;
+  background: var(--color-green-100);
+  color: var(--color-green-800);
 }
 
 .pillDone {
-  background: #dbeafe;
-  color: #193cb8;
+  background: var(--color-blue-100);
+  color: var(--color-blue-800);
 }
 
 .pillClosed {
-  background: #f3f4f6;
-  color: #364153;
+  background: var(--color-gray-100);
+  color: var(--color-gray-700);
 }
 
 .metric {
   font-weight: 500;
   font-size: 14px;
   line-height: 20px;
-  color: #4a5565;
+  color: var(--color-gray-600);
 }
 
 .metric strong {
   font-weight: 600;
-  color: #101828;
+  color: var(--color-gray-900);
 }
 
 .track {
   display: block;
   height: 8px;
   overflow: hidden;
-  background: #e5e7eb;
+  background: var(--color-gray-200);
   border-radius: 999px;
 }
 
 .fill {
   display: block;
   height: 100%;
-  background: #722fff;
+  background: var(--color-accent);
   border-radius: 999px;
 }
 
@@ -180,14 +180,14 @@ a.program:hover:not(.programSelected) {
   font-weight: 500;
   font-size: 12px;
   line-height: 16px;
-  color: #4a5565;
+  color: var(--color-gray-600);
 }
 
 .none {
   margin: 0;
   font-size: 14px;
   line-height: 20px;
-  color: #6a7282;
+  color: var(--color-gray-500);
 }
 
 /* ---------- Responsive ---------- */

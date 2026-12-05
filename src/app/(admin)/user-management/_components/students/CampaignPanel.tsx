@@ -81,7 +81,7 @@ export default function CampaignPanel({ studentId }: { studentId: string }) {
           <aside className={`${styles.card} ${styles.contributions}`}>
             <div className={styles.contribHeader}>
               <h3 className={styles.iconTitle}>
-                <HeartIcon size={20} color="#FB2C36" strokeWidth={1.67} />
+                <HeartIcon size={20} className="text-red-500" strokeWidth={1.67} />
                 <span>Contributions</span>
               </h3>
               <p className={styles.supporters}>

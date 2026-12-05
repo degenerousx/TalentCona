@@ -29,13 +29,13 @@
 .statBlue {
   gap: 8px;
   height: 152px;
-  background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%);
+  background: linear-gradient(135deg, var(--color-blue-50) 0%, var(--color-blue-100) 100%);
 }
 
 .statPurple {
   gap: 6px;
   height: 148px;
-  background: linear-gradient(135deg, #faf5ff 0%, #f3e8ff 100%);
+  background: linear-gradient(135deg, var(--color-purple-50) 0%, var(--color-purple-100) 100%);
 }
 
 .value {
@@ -44,7 +44,7 @@
   font-weight: 700;
   font-size: 30px;
   line-height: 36px;
-  color: #101828;
+  color: var(--color-gray-900);
   transform: translateY(-1.78px);
 }
 
@@ -52,7 +52,7 @@
   margin: 0;
   font-size: 14px;
   line-height: 20px;
-  color: #4a5565;
+  color: var(--color-gray-600);
 }
 
 .overview {
@@ -61,7 +61,7 @@
   gap: 16px;
   min-height: 152px;
   padding: 24px 24px 0;
-  background: #f9fafb;
+  background: var(--color-gray-50);
   border-radius: 8px;
 }
 
@@ -78,7 +78,7 @@
   margin: 0;
   font-size: 16px;
   line-height: 24px;
-  color: #4a5565;
+  color: var(--color-gray-600);
   transform: translateY(-2.11px);
 }
 
@@ -89,7 +89,7 @@
   margin: 0;
   font-size: 14px;
   line-height: 20px;
-  color: #4a5565;
+  color: var(--color-gray-600);
 }
 
 @media (max-width: 599px) {

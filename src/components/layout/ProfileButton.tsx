@@ -157,7 +157,7 @@ function TwoFactorSection({
     <section className="flex flex-col gap-4 rounded-lg border border-gray-200 p-5">
       <div className="flex items-start justify-between gap-4">
         <div className="flex gap-3">
-          <span className="grid size-10 shrink-0 place-items-center rounded-full bg-[#f5f0ff] text-brand">
+          <span className="grid size-10 shrink-0 place-items-center rounded-full bg-[#f5f0ff] text-primary">
             <ShieldCheck aria-hidden className="size-5" />
           </span>
           <div>
@@ -195,8 +195,8 @@ function TwoFactorSection({
 
       {on ? (
         <p className="text-xs leading-5 text-muted-foreground">
-          New phone or lost it? Ask a super admin to reset your two-factor
-          authentication in Admin Management, then set it up again.
+          New phone or lost it? Contact TalentCona support to reset your
+          two-factor authentication, then set it up again.
         </p>
       ) : !settingUp ? (
         <button

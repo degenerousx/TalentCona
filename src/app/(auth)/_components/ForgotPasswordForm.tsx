@@ -17,7 +17,7 @@ function errorMessage(err: unknown) {
 }
 
 const textButton =
-  "font-semibold text-brand hover:underline disabled:cursor-default disabled:text-muted disabled:no-underline";
+  "font-semibold text-primary hover:underline disabled:cursor-default disabled:text-muted disabled:no-underline";
 
 /** Seconds between resends — keeps one admin well under the 100 requests/min rate limit. */
 const RESEND_COOLDOWN = 30;
@@ -41,13 +41,13 @@ function CheckEmail({ email, onChangeEmail }: { email: string; onChangeEmail: ()
   return (
     <div className="flex w-full flex-col items-center gap-6 text-center">
       {/* Badge sized and bordered like SuccessModal's, in brand purple. */}
-      <div className="grid size-[88px] shrink-0 place-items-center rounded-full border-[7px] border-[#e4e1f7] bg-brand">
+      <div className="grid size-[88px] shrink-0 place-items-center rounded-full border-[7px] border-primary-soft bg-primary">
         <MailIcon />
       </div>
 
       <header className="flex w-full flex-col items-center gap-1.5">
         <h1 className="text-2xl leading-[1.3] font-semibold text-heading">Check Your Email</h1>
-        <p className="text-base leading-5 text-[#0f172a]">
+        <p className="text-base leading-5 text-heading">
           If an admin account exists for
           <span className="mt-1 block font-semibold [overflow-wrap:anywhere] text-heading">{email}</span>
           you&apos;ll get a link to reset your password.
@@ -62,12 +62,12 @@ function CheckEmail({ email, onChangeEmail }: { email: string; onChangeEmail: ()
       <div className="flex w-full flex-col gap-3">
         <Link
           href="/sign-in"
-          className="grid h-12 w-full place-items-center rounded-md bg-brand text-sm leading-5 font-semibold text-white transition-colors hover:bg-[#27227a]"
+          className="grid h-12 w-full place-items-center rounded-md bg-primary text-sm leading-5 font-semibold text-white transition-colors hover:bg-primary/90"
         >
           Back to Sign In
         </Link>
 
-        <p className="text-sm leading-5 text-[#0f172a]">
+        <p className="text-sm leading-5 text-heading">
           Didn&apos;t receive it?{" "}
           <button
             type="button"

@@ -14,7 +14,7 @@
   gap: 12px;
   min-height: 132px;
   padding: 16px;
-  background: #eff6ff;
+  background: var(--color-blue-50);
   border-radius: 8px;
 }
 
@@ -35,12 +35,12 @@
   align-items: center;
   height: 26px;
   padding: 5px 10px;
-  background: #ffffff;
-  border: 0.89px solid #bedbff;
+  background: var(--color-white);
+  border: 0.89px solid var(--color-blue-200);
   border-radius: 4px;
   font-size: 12px;
   line-height: 16px;
-  color: #193cb8;
+  color: var(--color-blue-800);
   white-space: nowrap;
 }
 

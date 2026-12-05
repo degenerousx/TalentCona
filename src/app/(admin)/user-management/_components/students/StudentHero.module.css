@@ -5,7 +5,7 @@
   gap: 24px;
   min-height: 144px;
   padding: 24px;
-  background: #a29eda;
+  background: var(--color-hero);
   border-radius: 14px;
 }
 
@@ -17,11 +17,11 @@
   width: 96px;
   height: 96px;
   border-radius: 50%;
-  background: #ececf0;
+  background: var(--color-stroke);
   font-weight: 700;
   font-size: 30px;
   line-height: 36px;
-  color: #ffffff;
+  color: var(--color-white);
 }
 
 .identity {
@@ -37,7 +37,7 @@
   font-weight: 400;
   font-size: 24px;
   line-height: 32px;
-  color: #ffffff;
+  color: var(--color-white);
 }
 
 .badges {
@@ -56,19 +56,19 @@
   font-size: 12px;
   line-height: 16px;
   white-space: nowrap;
-  color: #ffffff;
+  color: var(--color-white);
 }
 
 .badgeStatus {
-  background: linear-gradient(90deg, #00c950 0%, #00bc7d 100%);
+  background: linear-gradient(90deg, var(--color-success) 0%, var(--color-emerald-500) 100%);
 }
 
 .badgeOutline {
-  border: 0.8px solid #ffffff;
+  border: 0.8px solid var(--color-white);
 }
 
 .badgeSuspended {
-  background: #e7000b;
+  background: var(--color-red-600);
 }
 
 .action:disabled {
@@ -91,7 +91,7 @@
   gap: 8px;
   font-size: 14px;
   line-height: 20px;
-  color: #ffffff;
+  color: var(--color-white);
 }
 
 .contacts a {
@@ -115,17 +115,17 @@
   gap: 9px;
   height: 41.78px;
   padding: 0 16px 0 16.89px;
-  background: #ffffff;
-  border: 0.89px solid #d1d5dc;
+  background: var(--color-white);
+  border: 0.89px solid var(--color-gray-300);
   border-radius: 8px;
   font: 500 16px/24px var(--font-outfit), sans-serif;
-  color: #364153;
+  color: var(--color-gray-700);
   white-space: nowrap;
   cursor: pointer;
 }
 
 .action:hover {
-  background: #f9fafb;
+  background: var(--color-gray-50);
 }
 
 .actionAssign {
@@ -135,12 +135,12 @@
 }
 
 .actionDanger {
-  border-color: #ffa2a2;
-  color: #c10007;
+  border-color: var(--color-red-300);
+  color: var(--color-red-700);
 }
 
 .actionDanger:hover {
-  background: #fef2f2;
+  background: var(--color-red-50);
 }
 
 .subtitle {
@@ -148,7 +148,7 @@
   margin: 0;
   font-size: 16px;
   line-height: 24px;
-  color: #ffffff;
+  color: var(--color-white);
   transform: translateY(-2.2px);
 }
 

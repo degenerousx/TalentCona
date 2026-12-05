@@ -34,6 +34,8 @@ Dynamic pages load data in the browser (the admin's session lives there), so eac
 | --- | --- |
 | Scripts | No separate Script section — a script is a lesson's transcript (paste it in the lesson popup). |
 | Mini project rubric | One per program (its tab), no rubric step in the mini project popup. |
+| Publishing needs a lesson | **Publish is disabled until a published module has at least one lesson** (team lead, 2026-12-04, after QA enrolled in programs with empty outlines). A published program with no such lesson shows a warning on its page. The backend still allows it (backend question 62). |
+| Duplicate names | The create / edit form warns when another program in the same school has the same title (case and spaces ignored). It doesn't block saving. |
 | Publishing | The wizard always saves a **Draft**. Publish/Archive are on the detail page; a blocked publish shows the backend's reasons, which come as one `error.message` string (backend team: by design; a `details.reasons` list is used if it ever appears). |
 | Deleting | Programs are not deleted once published — students may be enrolled; edit them instead, or archive (backend team, 2026-10-19). Only **Draft** programs can be deleted — the bin is greyed out otherwise. A school with programs can't be deleted, only deactivated; the popup shows the backend's message. |
 | Inactive schools | Can't take new programs (API rule), so the wizard only lists active schools. |

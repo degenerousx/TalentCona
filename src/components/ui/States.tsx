@@ -6,7 +6,6 @@ import { ApiError } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { Button } from "./Button";
 import { Card } from "./Card";
-import { Spinner } from "./Spinner";
 
 /**
  * Loading, error and empty states for anything fetched from the API.
@@ -22,9 +21,11 @@ const frame = "flex min-h-48 flex-col items-center justify-center gap-1 px-6 py-
 
 type LoadingStateProps = {
   /**
+   * Every variant is a skeleton (team rule, 2026-12-04): the spinner is only
+   * for buttons that are saving.
    * "list": skeleton rows in a card (tables, lists).
-   * "block": brand spinner centred in a card (detail pages, charts, forms).
-   * "inline": small spinner + text for tight spots.
+   * "block": a card with a heading, text lines and a content area (detail pages, charts, forms).
+   * "inline": two short lines for tight spots (a dropdown, a field).
    */
   variant?: "list" | "block" | "inline";
   /** Skeleton rows for the "list" variant. Match roughly how many rows you expect. */
@@ -34,21 +35,34 @@ type LoadingStateProps = {
   className?: string;
 };
 
+const bone = "animate-pulse rounded bg-gray-200";
+
 export function LoadingState({ variant = "list", rows = 5, label = "Loading…", className }: LoadingStateProps) {
   if (variant === "inline") {
     return (
-      <span role="status" className={cn("inline-flex items-center gap-2 text-sm leading-5 text-slate-500", className)}>
-        <Spinner size="sm" />
-        {label}
+      <span role="status" className={cn("flex w-full max-w-sm flex-col gap-2 py-1", className)}>
+        <span className="sr-only">{label}</span>
+        <span aria-hidden className={cn(bone, "h-3 w-3/4")} />
+        <span aria-hidden className={cn(bone, "h-3 w-1/2 bg-gray-100")} />
       </span>
     );
   }
 
   if (variant === "block") {
     return (
-      <Card role="status" flat className={cn(frame, "gap-3", className)}>
-        <Spinner size="lg" />
-        <p className="text-sm leading-5 text-slate-500">{label}</p>
+      <Card role="status" flat className={cn("flex flex-col gap-4 px-6 py-6", className)}>
+        <span className="sr-only">{label}</span>
+        <div aria-hidden className={cn(bone, "h-5 w-1/4")} />
+        <div aria-hidden className="flex flex-col gap-2">
+          <div className={cn(bone, "h-3 w-2/3 bg-gray-100")} />
+          <div className={cn(bone, "h-3 w-1/2 bg-gray-100")} />
+        </div>
+        <div aria-hidden className="grid gap-4 sm:grid-cols-3">
+          {Array.from({ length: 3 }, (_, i) => (
+            <div key={i} className={cn(bone, "h-20 bg-gray-100")} />
+          ))}
+        </div>
+        <div aria-hidden className={cn(bone, "h-40 bg-gray-100")} />
       </Card>
     );
   }
@@ -98,7 +112,7 @@ export function describeError(error: unknown): ErrorCopy {
     return {
       icon: Lock,
       title: "You don't have access",
-      message: "Your admin account doesn't have permission for this. Ask a super admin if you need it.",
+      message: "Your admin account doesn't have permission for this. Contact TalentCona support if you need it.",
       canRetry: false,
     };
   }
