@@ -1,5 +1,6 @@
 "use client";
 
+import { BackLink } from "@/components/ui/PageHeader";
 import Link from "next/link";
 import { LoadingState, QueryState } from "@/components/ui/States";
 import StudentHero from "./StudentHero";
@@ -14,9 +15,7 @@ export default function StudentProfile({ studentId }: { studentId: string }) {
   return (
     <div className={styles.page}>
       <div className={styles.backRow}>
-        <Link href="/user-management" className={styles.back}>
-          ← Back
-        </Link>
+        <BackLink href="/user-management" />
       </div>
 
       <QueryState query={student} errorTitle="Couldn't load this student" loading={<LoadingState variant="block" label="Loading student…" />}>

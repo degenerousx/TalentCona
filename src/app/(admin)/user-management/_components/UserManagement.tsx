@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { useHashTab } from "@/lib/useHashTab";
 import { FunnelIcon, LaptopIcon, SearchIcon } from "@/components/icons";
+import { PageHeader } from "@/components/ui/PageHeader";
 import { EmptyState, QueryState } from "@/components/ui/States";
 import { formatMoney, useStudents, type StudentRow } from "./api";
 import { formatDate } from "./data/students";
@@ -132,10 +133,7 @@ export default function UserManagement() {
 
   return (
     <div className={styles.page}>
-      <header className={styles.header}>
-        <h1 className={styles.title}>User Management</h1>
-        <p className={styles.subtitle}>Manage students, mentors, partners and mentorship reports</p>
-      </header>
+      <PageHeader title="User Management" description="Manage students, mentors, partners and mentorship reports" />
 
       <section className={styles.card}>
         <div className={styles.tabs} role="tablist" aria-label="User type">

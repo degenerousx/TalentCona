@@ -4,6 +4,8 @@ import { useCallback, useState } from "react";
 import { ApiError } from "@/lib/api";
 import { stepUp } from "@/lib/auth";
 import { describeError } from "@/components/ui/States";
+import { Button } from "@/components/ui/Button";
+import { FormError, fieldClasses } from "@/components/ui/Field";
 import { Modal } from "@/components/ui/Modal";
 import { cn } from "@/lib/cn";
 
@@ -14,14 +16,7 @@ export class StepUpCancelled extends Error {
   }
 }
 
-export function FormError({ message }: { message: string | null }) {
-  if (!message) return null;
-  return (
-    <p role="alert" className="rounded-lg bg-red-50 px-4 py-3 text-sm leading-5 text-danger">
-      {message}
-    </p>
-  );
-}
+export { FormError };
 
 /**
  * Wraps a modal's save so it can fail without closing: on failure the modal
@@ -126,32 +121,25 @@ function StepUpModal({ onCancel, onVerify }: { onCancel: () => void; onVerify: (
           autoFocus
           value={code}
           onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
-          className="h-[46px] rounded-lg border border-gray-300 px-3 text-center text-lg tracking-[0.5em] outline-none focus:border-primary"
+          className={cn(fieldClasses, "h-[46px] text-center text-lg tracking-[0.5em]")}
         />
         <div className="flex justify-end gap-3">
           <SecondaryButton onClick={onCancel}>Cancel</SecondaryButton>
-          <button
-            type="submit"
-            disabled={pending}
-            className="h-11 rounded-lg bg-primary px-6 text-sm leading-5 font-semibold text-white hover:bg-primary/90 disabled:cursor-wait disabled:opacity-70"
-          >
-            {pending ? "Confirming…" : "Confirm"}
-          </button>
+          <Button type="submit" size="md" loading={pending} loadingText="Confirming…">
+            Confirm
+          </Button>
         </div>
       </form>
     </Modal>
   );
 }
 
+/** Cancel / Back: the shared secondary button. */
 export function SecondaryButton({ onClick, children }: { onClick: () => void; children: React.ReactNode }) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="h-11 rounded-lg border border-gray-300 px-6 text-sm leading-5 font-semibold text-gray-700 hover:bg-gray-50"
-    >
+    <Button variant="secondary" size="md" onClick={onClick}>
       {children}
-    </button>
+    </Button>
   );
 }
 
@@ -186,17 +174,9 @@ export function ConfirmModal({
       footer={
         <div className="flex justify-end gap-3">
           <SecondaryButton onClick={onClose}>Cancel</SecondaryButton>
-          <button
-            type="button"
-            disabled={pending}
-            onClick={() => void save(undefined)}
-            className={cn(
-              "h-11 rounded-lg px-6 text-sm leading-5 font-semibold text-white disabled:cursor-wait disabled:opacity-70",
-              danger ? "bg-danger hover:bg-danger/90" : "bg-primary hover:bg-primary/90",
-            )}
-          >
-            {pending ? pendingLabel : confirmLabel}
-          </button>
+          <Button variant={danger ? "danger" : "primary"} size="md" loading={pending} loadingText={pendingLabel} onClick={() => void save(undefined)}>
+            {confirmLabel}
+          </Button>
         </div>
       }
     >

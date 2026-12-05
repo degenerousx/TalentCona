@@ -14,6 +14,7 @@ import {
   deleteModule,
   publishBlockedReasons,
   publishProgram,
+  publishedLessonCount,
   saveCriterion,
   saveModule,
   useProgramsMutation,
@@ -156,6 +157,10 @@ function PublishActions({ program }: { program: ProgramDetail }) {
   const archive = useProgramsMutation(archiveProgram);
   const error = publish.error ?? archive.error;
   const reasons = publishBlockedReasons(publish.error);
+  // Team lead, 2026-12-04: no publishing without a lesson students can open
+  // (the backend allows it; backend question 62).
+  const noLessons = publishedLessonCount(program) === 0;
+  const noLessonsText = "Add at least one lesson to a published module before publishing.";
 
   return (
     <div className="flex flex-col items-end gap-3">
@@ -188,7 +193,8 @@ function PublishActions({ program }: { program: ProgramDetail }) {
         {program.status !== "Published" && (
           <Button
             size="sm"
-            disabled={publish.isPending}
+            disabled={publish.isPending || noLessons}
+            title={noLessons ? noLessonsText : undefined}
             onClick={() => {
               archive.reset();
               publish.mutate(program.id);
@@ -199,6 +205,13 @@ function PublishActions({ program }: { program: ProgramDetail }) {
           </Button>
         )}
       </div>
+      {noLessons && (
+        <p role="status" className="max-w-md rounded-lg bg-warning-soft px-4 py-3 text-sm leading-5 text-heading">
+          {program.status === "Published"
+            ? "This program is published but has no lessons in a published module, so enrolled students see an empty course. Add lessons, or archive it."
+            : noLessonsText}
+        </p>
+      )}
       {error && (
         <div role="alert" className="max-w-md rounded-lg bg-red-50 px-4 py-3 text-sm leading-5 text-danger">
           {reasons ? (

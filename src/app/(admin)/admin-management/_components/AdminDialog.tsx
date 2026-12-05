@@ -1,15 +1,17 @@
 "use client";
 
 import { useState } from "react";
+import { Button } from "@/components/ui/Button";
+import { fieldClasses } from "@/components/ui/Field";
 import { Check, ChevronDown, Search } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
-import { describeError } from "@/components/ui/States";
+import { LoadingState, describeError } from "@/components/ui/States";
 import { cn } from "@/lib/cn";
 import { useProgramOptions } from "./api";
 import type { AdminDraft, PrivilegeOption, TeamMember } from "./data";
 import { FormError, SecondaryButton, useSaving } from "./Dialogs";
 
-const input = "h-[42px] w-full rounded-lg border border-gray-300 px-3 text-sm text-heading outline-none focus:border-primary";
+const input = cn(fieldClasses, "h-[42px]");
 const label = "text-sm leading-5 text-ink";
 
 /**
@@ -62,14 +64,9 @@ export function AdminDialog({
       footer={
         <div className="flex justify-end gap-3">
           <SecondaryButton onClick={onClose}>Cancel</SecondaryButton>
-          <button
-            type="submit"
-            form="admin-form"
-            disabled={pending}
-            className="h-11 rounded-lg bg-primary px-6 text-sm leading-5 font-semibold text-white hover:bg-primary/90 disabled:cursor-wait disabled:opacity-70"
-          >
-            {pending ? (editing ? "Saving…" : "Sending invite…") : editing ? "Save" : "Send Invite"}
-          </button>
+          <Button type="submit" form="admin-form" size="md" loading={pending} loadingText={editing ? "Saving…" : "Sending invite…"}>
+            {editing ? "Save" : "Send Invite"}
+          </Button>
         </div>
       }
     >
@@ -196,7 +193,7 @@ function ProgramPicker({ selected, onChange }: { selected: string[]; onChange: (
             placeholder="Search Programs..." className={cn(input, "pl-10")} />
         </div>
         {programs.isPending ? (
-          <p role="status" className="py-5 text-center text-sm text-muted-foreground">Loading programs…</p>
+          <LoadingState variant="inline" label="Loading programs…" className="py-5" />
         ) : programs.isError ? (
           <p role="alert" className="py-5 text-center text-sm text-danger">
             {describeError(programs.error).message}{" "}

@@ -1,15 +1,17 @@
 "use client";
 
 import { useState } from "react";
+import { toast } from "sonner";
 import { Activity, Hash, Search, UserPlus, Users } from "lucide-react";
-import { EmptyState, ErrorState, QueryState } from "@/components/ui/States";
+import { ConfirmModal } from "@/components/ui/ConfirmModal";
+import { EmptyState, ErrorState, LoadingState, QueryState } from "@/components/ui/States";
 import { Button } from "@/components/ui/Button";
 import { TabPanel } from "@/components/ui/Tabs";
 import { cn } from "@/lib/cn";
 import { ApiError } from "@/lib/api";
 import { ChannelChat } from "./ChannelChat";
 import { ChannelsTab } from "./ChannelsTab";
-import { ChannelFormModal } from "./CommunityModals";
+import { ChannelFormModal, CommunityFormModal } from "./CommunityModals";
 import { MembersTab } from "./MembersTab";
 import { OverviewTab } from "./OverviewTab";
 import { ActionMenu, IconTabs, StatusPill, type IconTab } from "./shared";
@@ -17,8 +19,10 @@ import {
   useCommunities,
   useCommunityChannels,
   useCreateChannel,
+  useCreateCommunity,
   useDeleteChannel,
   useUpdateChannel,
+  useUpdateCommunity,
 } from "./api";
 import type { Channel, Community, CommunityPage } from "./data";
 
@@ -31,7 +35,13 @@ const tabs: IconTab<TabId>[] = [
   { id: "members", label: "Members", icon: Users },
 ];
 
-type Dialog = { kind: "create-channel" } | { kind: "edit-channel"; channel: Channel };
+type Dialog =
+  | { kind: "create-channel" }
+  | { kind: "edit-channel"; channel: Channel }
+  | { kind: "create-community" }
+  | { kind: "edit-community" }
+  | { kind: "toggle-community" }
+  | { kind: "delete-channel"; channel: Channel };
 
 function CommunityIcon({ community, size = "md" }: { community: Community; size?: "md" | "lg" }) {
   const dimension = size === "md" ? "size-10" : "size-16";
@@ -126,15 +136,52 @@ function CommunitiesContent({
   const closeDialog = () => setDialog(null);
   const channelMutationError = createChannel.error ?? updateChannel.error ?? deleteChannel.error;
   const channelMutationPending = createChannel.isPending || updateChannel.isPending || deleteChannel.isPending;
+  const createCommunity = useCreateCommunity();
+  const updateCommunity = useUpdateCommunity();
+  const categories = [...new Set(communities.map((c) => c.category).filter(Boolean))].sort();
+
+  const createButton = (
+    <Button
+      size="lg"
+      className="h-11 w-full gap-1"
+      icon={<UserPlus aria-hidden className="size-4.5" />}
+      onClick={() => {
+        createCommunity.reset();
+        setDialog({ kind: "create-community" });
+      }}
+    >
+      Create Community
+    </Button>
+  );
+
+  const createDialog = dialog?.kind === "create-community" && (
+    <CommunityFormModal
+      categories={categories}
+      pending={createCommunity.isPending}
+      error={createCommunity.error}
+      onClose={closeDialog}
+      onSave={(input) =>
+        createCommunity.mutate(input, {
+          onSuccess: (created) => {
+            closeDialog();
+            setSelectedId(created.id);
+            toast.success(`${created.name} was created.`);
+          },
+        })
+      }
+    />
+  );
 
   if (!community) {
     return (
-      <div className="flex min-h-193.25 flex-col items-center justify-center gap-4 rounded-lg border border-gray-200 bg-white p-10 text-center">
-        <EmptyState title="No communities found" description={query ? "Try changing your search." : "No communities are available."} />
-        <p className="max-w-xl text-sm text-gray-500">
-          Community creation, editing, and deletion are unavailable until their backend contracts are documented.
-        </p>
-      </div>
+      <>
+        <div className="flex min-h-193.25 flex-col items-center justify-center gap-4 rounded-lg border border-gray-200 bg-white p-10 text-center">
+          <EmptyState title="No communities found" description={query ? "Try changing your search." : "Create the first community to get started."} />
+          {!query && <div className="w-full max-w-xs">{createButton}</div>}
+        </div>
+        {/* Outside the centred block, so the form isn't centred too. */}
+        {createDialog}
+      </>
     );
   }
 
@@ -193,16 +240,7 @@ function CommunitiesContent({
           </div>
         )}
         <div className="border-t border-gray-200 px-4 pt-4 pb-4">
-          <Button
-            disabled
-            title="The community create request requires a documented icon asset payload."
-            size="lg"
-            className="h-11 w-full gap-1"
-            icon={<UserPlus aria-hidden className="size-4.5" />}
-          >
-            Create Communities
-          </Button>
-          <p className="mt-2 text-xs leading-4 text-gray-500">Community creation is unavailable until the backend contract is clarified.</p>
+          {createButton}
         </div>
       </aside>
 
@@ -220,8 +258,8 @@ function CommunitiesContent({
           <ActionMenu
             label={`Actions for ${community.name}`}
             items={[
-              { label: "Edit", onSelect: () => {}, disabled: true, title: "The community update icon contract is undocumented." },
-              { label: community.status === "active" ? "Deactivate" : "Activate", onSelect: () => {}, disabled: true, title: "No community status endpoint is documented." },
+              { label: "Edit", onSelect: () => { updateCommunity.reset(); setDialog({ kind: "edit-community" }); } },
+              { label: community.status === "active" ? "Deactivate" : "Activate", onSelect: () => setDialog({ kind: "toggle-community" }) },
               { label: "Delete", onSelect: () => {}, danger: true, disabled: true, title: "No community delete endpoint is documented." },
             ]}
           />
@@ -237,7 +275,21 @@ function CommunitiesContent({
               query={channelsQuery}
               isEmpty={(channels) => channels.length === 0}
               errorTitle="Couldn't load channels"
-              empty={<EmptyState title="No channels yet" description="Create a channel to get the conversation going." />}
+              empty={
+                <EmptyState
+                  title="No channels yet"
+                  description="Create a channel to get the conversation going."
+                  action={
+                    <Button
+                      onClick={() => setDialog({ kind: "create-channel" })}
+                      className="h-10 gap-3 px-4 font-semibold"
+                      icon={<Hash aria-hidden className="size-4.5" />}
+                    >
+                      Create Channel
+                    </Button>
+                  }
+                />
+              }
             >
               {(channels) => (
                 <ChannelsTab
@@ -246,10 +298,14 @@ function CommunitiesContent({
                   onCreate={() => setDialog({ kind: "create-channel" })}
                   onOpen={(channel) => setOpenChannelId(channel.id)}
                   onEdit={(channel) => setDialog({ kind: "edit-channel", channel })}
-                  onToggle={(channel) =>
-                    updateChannel.mutate({ ...channel, status: channel.status === "active" ? "inactive" : "active" })
-                  }
-                  onDelete={(channel) => deleteChannel.mutate(channel.id)}
+                  onToggle={(channel) => {
+                    const status = channel.status === "active" ? "inactive" : "active";
+                    updateChannel.mutate(
+                      { ...channel, status },
+                      { onSuccess: () => toast.success(`#${channel.name} is now ${status}.`) },
+                    );
+                  }}
+                  onDelete={(channel) => setDialog({ kind: "delete-channel", channel })}
                 />
               )}
             </QueryState>
@@ -258,6 +314,61 @@ function CommunitiesContent({
         </TabPanel>
       </div>
 
+      {createDialog}
+      {dialog?.kind === "edit-community" && (
+        <CommunityFormModal
+          initial={{ name: community.name, description: community.description, category: community.category, hasIcon: !!community.iconUrl }}
+          categories={categories}
+          pending={updateCommunity.isPending}
+          error={updateCommunity.error}
+          onClose={closeDialog}
+          onSave={(input) =>
+            updateCommunity.mutate(
+              { id: community.id, input },
+              {
+                onSuccess: () => {
+                  closeDialog();
+                  toast.success(`${input.name} was updated.`);
+                },
+              },
+            )
+          }
+        />
+      )}
+      {dialog?.kind === "toggle-community" && (
+        <ConfirmModal
+          title={community.status === "active" ? "Deactivate Community" : "Activate Community"}
+          confirmLabel={community.status === "active" ? "Deactivate" : "Activate"}
+          danger={community.status === "active"}
+          onClose={closeDialog}
+          onConfirm={async () => {
+            const active = community.status !== "active";
+            await updateCommunity.mutateAsync({ id: community.id, isActive: active });
+            closeDialog();
+            toast.success(`${community.name} is now ${active ? "active" : "inactive"}.`);
+          }}
+        >
+          {community.status === "active"
+            ? `Members won't be able to use ${community.name} until it's activated again.`
+            : `${community.name} becomes available to its members again.`}
+        </ConfirmModal>
+      )}
+      {dialog?.kind === "delete-channel" && (
+        <ConfirmModal
+          title="Delete Channel"
+          confirmLabel="Delete"
+          pendingLabel="Deleting…"
+          danger
+          onClose={closeDialog}
+          onConfirm={async () => {
+            await deleteChannel.mutateAsync(dialog.channel.id);
+            closeDialog();
+            toast.success(`#${dialog.channel.name} was deleted.`);
+          }}
+        >
+          Delete #{dialog.channel.name} and its messages? This can&apos;t be undone.
+        </ConfirmModal>
+      )}
       {dialog?.kind === "create-channel" && (
         <ChannelFormModal
           onClose={closeDialog}
@@ -266,7 +377,12 @@ function CommunitiesContent({
           onSave={({ name, description }) =>
             createChannel.mutate(
               { name, description, sortOrder: channelsQuery.data?.length ?? 0 },
-              { onSuccess: closeDialog },
+              {
+                onSuccess: () => {
+                  closeDialog();
+                  toast.success(`#${name} was created.`);
+                },
+              },
             )
           }
         />
@@ -278,7 +394,15 @@ function CommunitiesContent({
           pending={updateChannel.isPending}
           error={updateChannel.error}
           onSave={({ name, description }) =>
-            updateChannel.mutate({ ...dialog.channel, name, description }, { onSuccess: closeDialog })
+            updateChannel.mutate(
+              { ...dialog.channel, name, description },
+              {
+                onSuccess: () => {
+                  closeDialog();
+                  toast.success(`#${name} was updated.`);
+                },
+              },
+            )
           }
         />
       )}
@@ -298,7 +422,7 @@ export function CommunitiesView() {
         <QueryState
           query={communitiesQuery}
           errorTitle="Couldn't load communities"
-          loading={<div className="h-96 animate-pulse rounded-lg border border-gray-200 bg-white" role="status">Loading communities…</div>}
+          loading={<LoadingState variant="block" label="Loading communities…" />}
         >
           {() => null}
         </QueryState>

@@ -24,7 +24,7 @@
   flex-direction: column;
   gap: 14px;
   padding: 24px;
-  background: #e6fbf7;
+  background: var(--color-teal-soft);
   border-radius: 8px;
 }
 
@@ -48,7 +48,7 @@
   margin: 0;
   font-size: 14px;
   line-height: 20px;
-  color: #334155;
+  color: var(--color-slate-700);
 }
 
 .progressValue {
@@ -92,19 +92,19 @@
 }
 
 .statBlue {
-  background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%);
+  background: linear-gradient(135deg, var(--color-blue-50) 0%, var(--color-blue-100) 100%);
 }
 
 .statPurple {
-  background: linear-gradient(135deg, #faf5ff 0%, #f3e8ff 100%);
+  background: linear-gradient(135deg, var(--color-purple-50) 0%, var(--color-purple-100) 100%);
 }
 
 .statGreen {
-  background: linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%);
+  background: linear-gradient(135deg, var(--color-green-50) 0%, var(--color-green-100) 100%);
 }
 
 .statOrange {
-  background: linear-gradient(135deg, #fff7ed 0%, #ffedd4 100%);
+  background: linear-gradient(135deg, var(--color-orange-50) 0%, var(--color-orange-100) 100%);
 }
 
 .statHead {
@@ -124,7 +124,7 @@
   font-size: 16px;
   line-height: 24px;
   white-space: nowrap;
-  color: #101828;
+  color: var(--color-gray-900);
   transform: translateY(-2.11px);
 }
 
@@ -134,7 +134,7 @@
   font-weight: 700;
   font-size: 30px;
   line-height: 36px;
-  color: #101828;
+  color: var(--color-gray-900);
   transform: translateY(-1.78px);
 }
 
@@ -142,7 +142,7 @@
   margin: 0;
   font-size: 14px;
   line-height: 20px;
-  color: #364153;
+  color: var(--color-gray-700);
 }
 
 /* ---------- Breakdowns ---------- */
@@ -157,8 +157,8 @@
   min-width: 0;
   padding: 0.89px;
   overflow: hidden;
-  background: #ffffff;
-  border: 0.89px solid #e5e7eb;
+  background: var(--color-white);
+  border: 0.89px solid var(--color-gray-200);
   border-radius: 8px;
 }
 
@@ -178,11 +178,11 @@
   height: 59.89px;
   margin: 0;
   padding: 16px 24px 0;
-  border-bottom: 0.89px solid #e5e7eb;
+  border-bottom: 0.89px solid var(--color-gray-200);
   font-weight: 600;
   font-size: 18px;
   line-height: 27px;
-  color: #101828;
+  color: var(--color-gray-900);
 }
 
 .breakdownHead svg {
@@ -195,11 +195,11 @@
 }
 
 .breakdownAssignments .breakdownHead {
-  background: #eff6ff;
+  background: var(--color-blue-50);
 }
 
 .breakdownMini .breakdownHead {
-  background: #faf5ff;
+  background: var(--color-purple-50);
 }
 
 .breakdownBody {
@@ -228,7 +228,7 @@
   align-items: center;
   height: 64px;
   padding: 0 12px;
-  background: #f9fafb;
+  background: var(--color-gray-50);
   border-radius: 8px;
 }
 
@@ -245,14 +245,14 @@
   font-weight: 500;
   font-size: 14px;
   line-height: 20px;
-  color: #101828;
+  color: var(--color-gray-900);
 }
 
 .itemDate {
   margin: 0;
   font-size: 12px;
   line-height: 16px;
-  color: #4a5565;
+  color: var(--color-gray-600);
 }
 
 .itemScore {
@@ -280,14 +280,14 @@
   justify-content: space-between;
   align-items: center;
   height: 48.88px;
-  border-top: 0.89px solid #e5e7eb;
+  border-top: 0.89px solid var(--color-gray-200);
 }
 
 .averageLabel {
   font-weight: 600;
   font-size: 16px;
   line-height: 24px;
-  color: #101828;
+  color: var(--color-gray-900);
   transform: translateY(-2.11px);
 }
 
@@ -311,8 +311,8 @@
   position: relative;
   height: 185.78px;
   padding: 24px;
-  background: linear-gradient(135deg, #f0fdf4 0%, #d0fae5 100%);
-  border: 0.89px solid #b9f8cf;
+  background: linear-gradient(135deg, var(--color-green-50) 0%, var(--color-emerald-100) 100%);
+  border: 0.89px solid var(--color-green-200);
   border-radius: 8px;
 }
 
@@ -330,7 +330,7 @@
   justify-content: center;
   width: 48px;
   height: 48px;
-  background: #ffffff;
+  background: var(--color-white);
   border-radius: 8px;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1), 0 1px 2px -1px rgba(0, 0, 0, 0.1);
 }
@@ -340,7 +340,7 @@
   font-weight: 600;
   font-size: 18px;
   line-height: 27px;
-  color: #101828;
+  color: var(--color-gray-900);
   transform: translateY(-1.11px);
 }
 
@@ -348,7 +348,7 @@
   margin: 0;
   font-size: 14px;
   line-height: 20px;
-  color: #4a5565;
+  color: var(--color-gray-600);
 }
 
 .finalScore {
@@ -357,7 +357,7 @@
   font-weight: 700;
   font-size: 48px;
   line-height: 48px;
-  color: #00a63e;
+  color: var(--color-green-600);
   transform: translateY(-3px);
 }
 

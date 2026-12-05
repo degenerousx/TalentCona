@@ -5,7 +5,7 @@ type Params = { params: Promise<{ applicationId: string }> };
 
 export const metadata: Metadata = { title: "Mentor Details · TalentCona" };
 
-/** `applicationId` is the applicant's `mentorUserId` — the id the decision endpoints take. */
+/** `applicationId` is the mentor's user id — the id every `/mentors/admin/:mentorId` endpoint takes. */
 export default async function MentorReviewPage({ params }: Params) {
-  return <MentorReview mentorUserId={(await params).applicationId} />;
+  return <MentorReview mentorId={(await params).applicationId} />;
 }

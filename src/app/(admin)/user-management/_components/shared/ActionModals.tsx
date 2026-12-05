@@ -1,72 +1,48 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { createPortal, flushSync } from "react-dom";
-import { ChevronDownBoldIcon, SearchIcon } from "@/components/icons";
-import styles from "./ActionModals.module.css";
+import { useId, useState } from "react";
+import { flushSync } from "react-dom";
+import { ChevronDown, Search } from "lucide-react";
+import { Button } from "@/components/ui/Button";
+import { Field, FormError, Input, Textarea, fieldClasses, labelClasses } from "@/components/ui/Field";
+import { Modal } from "@/components/ui/Modal";
+import { describeError } from "@/components/ui/States";
+import { cn } from "@/lib/cn";
+import {
+  updateEnrollmentAssignment,
+  useAssignmentOptions,
+  useEnrollmentAssignment,
+  useUserMutation,
+  type Assignee,
+} from "../api";
 
-/** Centered dialog shell shared by the Suspend, Notify and Assign Mentor actions. */
-export function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
-  const id = useId();
-  const ref = useRef<HTMLDivElement>(null);
+/** Pop-ups for the student and mentor header actions, built on the shared Modal, Button and fields. */
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !e.defaultPrevented) onClose();
-    };
-    document.addEventListener("keydown", onKey);
-    const first = ref.current?.querySelector<HTMLElement>("input, textarea, button");
-    first?.focus();
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      document.body.style.overflow = prev;
-    };
-  }, [onClose]);
+type SaveProps = { pending?: boolean; error?: string | null };
 
-  return createPortal(
-    <div className={styles.overlay} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div ref={ref} className={styles.dialog} role="dialog" aria-modal="true" aria-labelledby={id}>
-        <h3 id={id} className={styles.title}>
-          {title}
-        </h3>
-        {children}
-      </div>
-    </div>,
-    document.body,
-  );
-}
-
-function Buttons({
-  confirm,
-  tone = "purple",
-  disabled,
-  onCancel,
-}: {
-  confirm: string;
-  tone?: "purple" | "red";
-  disabled?: boolean;
-  onCancel: () => void;
-}) {
+/** Cancel + the dialog's submit button, for the Modal footer. */
+function Footer({ formId, confirm, danger, disabled, pending, onCancel }: { formId: string; confirm: string; danger?: boolean; disabled?: boolean; pending?: boolean; onCancel: () => void }) {
   return (
-    <div className={styles.buttons}>
-      <button type="button" className={styles.cancel} onClick={onCancel}>
+    <div className="flex justify-end gap-3">
+      <Button variant="secondary" size="md" onClick={onCancel}>
         Cancel
-      </button>
-      <button type="submit" className={`${styles.confirm} ${tone === "red" ? styles.red : ""}`} disabled={disabled}>
+      </Button>
+      <Button type="submit" form={formId} variant={danger ? "danger" : "primary"} size="md" disabled={disabled} loading={pending} loadingText="Saving…">
         {confirm}
-      </button>
+      </Button>
     </div>
   );
 }
 
-export function SuspendModal({ name, onClose, onConfirm }: { name: string; onClose: () => void; onConfirm: (reason: string) => void }) {
+export function SuspendModal({ name, pending, error, onClose, onConfirm }: SaveProps & { name: string; onClose: () => void; onConfirm: (reason: string) => void }) {
+  const formId = useId();
   const [reason, setReason] = useState("");
   return (
-    <Modal title="Suspend User" onClose={onClose}>
+    <Modal open size="sm" title="Suspend User" titleClassName="text-lg leading-7 text-gray-900" onClose={onClose}
+      footer={<Footer formId={formId} confirm="Suspend" danger pending={pending} onCancel={onClose} />}>
       <form
-        className={styles.form}
+        id={formId}
+        className="flex flex-col gap-4"
         onSubmit={(e) => {
           e.preventDefault();
           const form = e.currentTarget;
@@ -78,37 +54,32 @@ export function SuspendModal({ name, onClose, onConfirm }: { name: string; onClo
           }
         }}
       >
-        <div className={`${styles.content} ${styles.suspendContent}`}>
-          <p className={styles.text}>
-            Are you sure you want to suspend {name}? They will lose access to the platform.
-          </p>
-          <textarea
-            className={`${styles.field} ${styles.reason}`}
-            placeholder="Reason for suspension (required)"
-            aria-label="Reason for suspension"
-            required
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
-          />
-        </div>
-        <Buttons confirm="Suspend" tone="red" onCancel={onClose} />
+        <p className="text-sm leading-5 text-slate-700">Are you sure you want to suspend {name}? They will lose access to the platform.</p>
+        <Field label="Reason">
+          {(id) => (
+            <Textarea id={id} autoFocus required maxLength={2000} placeholder="Why is this account being suspended?" value={reason} onChange={(e) => setReason(e.target.value)} />
+          )}
+        </Field>
       </form>
+      <FormError message={error} />
     </Modal>
   );
 }
 
-export function NotifyModal({ onClose, onSend }: { onClose: () => void; onSend: (subject: string, message: string) => void }) {
+export function NotifyModal({ pending, error, onClose, onSend }: SaveProps & { onClose: () => void; onSend: (subject: string, message: string) => void }) {
+  const formId = useId();
   const [subject, setSubject] = useState("");
   const [message, setMessage] = useState("");
-  const ready = subject.trim() && message.trim();
   return (
-    <Modal title="Send Notification" onClose={onClose}>
+    <Modal open size="sm" title="Send Notification" titleClassName="text-lg leading-7 text-gray-900" onClose={onClose}
+      footer={<Footer formId={formId} confirm="Send" pending={pending} onCancel={onClose} />}>
       <form
-        className={styles.form}
+        id={formId}
+        className="flex flex-col gap-4"
         onSubmit={(e) => {
           e.preventDefault();
           const form = e.currentTarget;
-          if (ready) onSend(subject.trim(), message.trim());
+          if (subject.trim() && message.trim()) onSend(subject.trim(), message.trim());
           else {
             // Whitespace only: clear it so the browser's required check kicks in.
             flushSync(() => {
@@ -119,75 +90,67 @@ export function NotifyModal({ onClose, onSend }: { onClose: () => void; onSend: 
           }
         }}
       >
-        <div className={`${styles.content} ${styles.notifyContent}`}>
-          <input
-            className={`${styles.field} ${styles.subject}`}
-            placeholder="Subject"
-            aria-label="Subject"
-            required
-            value={subject}
-            onChange={(e) => setSubject(e.target.value)}
-          />
-          <textarea
-            className={`${styles.field} ${styles.message}`}
-            placeholder="Message"
-            aria-label="Message"
-            required
-            value={message}
-            onChange={(e) => setMessage(e.target.value)}
-          />
-        </div>
-        <Buttons confirm="Send" onCancel={onClose} />
+        <Field label="Subject">
+          {(id) => <Input id={id} autoFocus required maxLength={200} value={subject} onChange={(e) => setSubject(e.target.value)} />}
+        </Field>
+        <Field label="Message">
+          {(id) => <Textarea id={id} required maxLength={5000} value={message} onChange={(e) => setMessage(e.target.value)} />}
+        </Field>
       </form>
+      <FormError message={error} />
     </Modal>
   );
 }
 
+export type Option = { value: string; label: string };
+
 type SelectProps = {
   label: string;
   placeholder: string;
-  options: string[];
+  options: Option[];
   value: string;
   onChange: (v: string) => void;
   open: boolean;
   onToggle: () => void;
   searchPlaceholder?: string;
+  disabled?: boolean;
 };
 
-function Select({ label, placeholder, options, value, onChange, open, onToggle, searchPlaceholder }: SelectProps) {
+/** A dropdown with an optional search box, styled like the portal's fields. */
+function Select({ label, placeholder, options, value, onChange, open, onToggle, searchPlaceholder, disabled }: SelectProps) {
   const id = useId();
   const [search, setSearch] = useState("");
   const q = search.trim().toLowerCase();
-  const visible = q ? options.filter((o) => o.toLowerCase().includes(q)) : options;
+  const visible = q ? options.filter((o) => o.label.toLowerCase().includes(q)) : options;
+  const current = options.find((o) => o.value === value);
 
   return (
-    <div className={styles.selectField}>
-      <span id={`${id}-label`} className={styles.label}>
+    <div className="flex flex-col gap-1.5" data-select>
+      <span id={`${id}-label`} className={labelClasses}>
         {label}
       </span>
-      <div className={styles.selectWrap}>
+      <div className="relative">
         <button
           type="button"
-          className={styles.dropdown}
+          className={cn(fieldClasses, "flex h-[42px] items-center justify-between gap-2 text-left")}
           aria-haspopup="listbox"
           aria-expanded={open}
           aria-labelledby={`${id}-label ${id}-value`}
+          disabled={disabled}
           onClick={() => {
             // Each opening starts with an empty search.
             if (!open) setSearch("");
             onToggle();
           }}
         >
-          <span id={`${id}-value`} className={styles.value}>
-            {value || placeholder}
+          <span id={`${id}-value`} className={cn("truncate", !current && "text-slate-400")}>
+            {current?.label || placeholder}
           </span>
-          <span className={styles.chevron}>
-            <ChevronDownBoldIcon />
-          </span>
+          <ChevronDown aria-hidden className="size-4 shrink-0 text-slate-500" />
         </button>
         {open && (
           <div
-            className={styles.popover}
+            className="absolute inset-x-0 top-full z-10 mt-1 flex max-h-64 flex-col overflow-hidden rounded-lg border border-gray-200 bg-white shadow-lg"
             onKeyDown={(e) => {
               if (e.key === "Escape") {
                 e.preventDefault();
@@ -196,12 +159,11 @@ function Select({ label, placeholder, options, value, onChange, open, onToggle, 
             }}
           >
             {searchPlaceholder && (
-              <label className={styles.popSearch}>
-                <span className={styles.popSearchIcon}>
-                  <SearchIcon size={20} />
-                </span>
+              <label className="flex items-center gap-2 border-b border-gray-200 px-3">
+                <Search aria-hidden className="size-4 text-slate-400" />
                 <input
                   type="text"
+                  className="h-10 flex-1 text-sm outline-none"
                   placeholder={searchPlaceholder}
                   aria-label={searchPlaceholder.replace("...", "")}
                   value={search}
@@ -210,22 +172,22 @@ function Select({ label, placeholder, options, value, onChange, open, onToggle, 
                 />
               </label>
             )}
-            <ul className={styles.options} role="listbox" aria-labelledby={`${id}-label`}>
+            <ul className="overflow-y-auto py-1" role="listbox" aria-labelledby={`${id}-label`}>
               {visible.map((o) => (
-                <li key={o} role="option" aria-selected={o === value}>
+                <li key={o.value} role="option" aria-selected={o.value === value}>
                   <button
                     type="button"
-                    className={styles.option}
+                    className={cn("w-full px-3 py-2 text-left text-sm text-heading hover:bg-gray-50", o.value === value && "bg-primary-soft font-medium")}
                     onClick={() => {
-                      onChange(o);
+                      onChange(o.value);
                       onToggle();
                     }}
                   >
-                    {o}
+                    {o.label}
                   </button>
                 </li>
               ))}
-              {visible.length === 0 && <li className={styles.noMatch}>No matches</li>}
+              {visible.length === 0 && <li className="px-3 py-2 text-sm text-slate-500">No matches</li>}
             </ul>
           </div>
         )}
@@ -234,111 +196,128 @@ function Select({ label, placeholder, options, value, onChange, open, onToggle, 
   );
 }
 
-export type Assignment = { instructor: string; advisor: string };
-
+/**
+ * Picks a student enrollment's Instructor (mentor) and Program Advisor from
+ * the backend's options for that enrollment, starting from who is assigned now.
+ */
 export function AssignMentorModal({
-  programs,
-  initialProgram,
-  assignments,
-  people,
+  studentId,
+  enrollments,
+  initialEnrollment,
   onClose,
-  onSave,
+  onSaved,
 }: {
-  programs: string[];
-  initialProgram: string;
-  assignments: Record<string, Assignment>;
-  people: string[];
+  studentId: string;
+  enrollments: Option[];
+  initialEnrollment: string;
   onClose: () => void;
-  onSave: (program: string, a: Assignment) => void;
+  onSaved: (message: string) => void;
 }) {
-  const [program, setProgram] = useState(initialProgram);
-  const [draft, setDraft] = useState<Record<string, Assignment>>(assignments);
+  const formId = useId();
+  const [enrollmentId, setEnrollmentId] = useState(initialEnrollment);
+  const current = useEnrollmentAssignment(studentId, enrollmentId || null);
+  const options = useAssignmentOptions(studentId, enrollmentId || null);
+  const save = useUserMutation(updateEnrollmentAssignment);
+  // Choices made in this dialog, per enrollment; unset means "keep who is assigned now".
+  const [picked, setPicked] = useState<Record<string, { mentor?: string; advisor?: string }>>({});
   const [open, setOpen] = useState<"program" | "instructor" | "advisor" | null>(null);
-  const current = draft[program] ?? { instructor: "", advisor: "" };
-  const update = (patch: Partial<Assignment>) => setDraft((d) => ({ ...d, [program]: { ...current, ...patch } }));
+  const [error, setError] = useState<string | null>(null);
   const toggle = (k: NonNullable<typeof open>) => () => setOpen((o) => (o === k ? null : k));
 
+  const mine = picked[enrollmentId] ?? {};
+  const mentorId = mine.mentor ?? current.data?.mentor?.id ?? "";
+  const advisorId = mine.advisor ?? current.data?.advisor?.id ?? "";
+  const pick = (patch: { mentor?: string; advisor?: string }) => setPicked((p) => ({ ...p, [enrollmentId]: { ...mine, ...patch } }));
+
+  // The current mentor / advisor stay pickable even if the options list leaves them out.
+  const withCurrent = (list: Assignee[] | undefined, extra: Assignee | null | undefined): Option[] => {
+    const all = [...(list ?? [])];
+    if (extra && !all.some((a) => a.id === extra.id)) all.unshift(extra);
+    return all.map((a) => ({ value: a.id, label: a.label }));
+  };
+  const mentorOptions = withCurrent(options.data?.mentors, current.data?.mentor);
+  const advisorOptions = withCurrent(options.data?.advisors, current.data?.advisor);
+  const loading = !!enrollmentId && (current.isPending || options.isPending);
+  const loadError = current.error ?? options.error;
+  const changed = !!(mine.mentor || mine.advisor);
+  const program = enrollments.find((e) => e.value === enrollmentId)?.label ?? "";
+  const nameOf = (list: Option[], id: string) => list.find((o) => o.value === id)?.label.replace(/ \(.*\)$/, "");
+
   const assigned = [
-    current.instructor && { name: current.instructor, role: "Instructor" },
-    current.advisor && { name: current.advisor, role: "Program Advisor" },
+    mentorId && { name: nameOf(mentorOptions, mentorId), role: "Instructor" },
+    advisorId && { name: nameOf(advisorOptions, advisorId), role: "Program Advisor" },
   ].filter(Boolean) as { name: string; role: string }[];
 
   return (
-    <Modal title="Assign Mentor" onClose={onClose}>
+    <Modal
+      open
+      size="sm"
+      title="Assign Mentor"
+      titleClassName="text-lg leading-7 text-gray-900"
+      onClose={onClose}
+      footer={<Footer formId={formId} confirm="Save" disabled={!enrollmentId || !changed} pending={save.isPending} onCancel={onClose} />}
+    >
       <form
-        className={`${styles.form} ${styles.assignForm}`}
+        id={formId}
+        className="flex flex-col gap-4"
         onMouseDown={(e) => {
-          if (open && !(e.target as HTMLElement).closest(`.${styles.selectWrap}`)) setOpen(null);
+          if (open && !(e.target as HTMLElement).closest("[data-select]")) setOpen(null);
         }}
-        onSubmit={(e) => {
+        onSubmit={async (e) => {
           e.preventDefault();
-          onSave(program, current);
+          setError(null);
+          try {
+            await save.mutateAsync({ studentId, enrollmentId, mentorId: mine.mentor ?? null, advisorId: mine.advisor ?? null });
+            onSaved(`Mentor assignment for ${program} saved.`);
+          } catch (err) {
+            setError(describeError(err).message);
+          }
         }}
       >
-        <div className={styles.selects}>
-          <Select
-            label="Program"
-            placeholder="Select program"
-            options={programs}
-            value={program}
-            onChange={setProgram}
-            open={open === "program"}
-            onToggle={toggle("program")}
-          />
-          <Select
-            label="Instructor"
-            placeholder="Select instructor"
-            options={people}
-            value={current.instructor}
-            onChange={(v) => update({ instructor: v })}
-            open={open === "instructor"}
-            onToggle={toggle("instructor")}
-            searchPlaceholder="Search program instructors..."
-          />
-          <Select
-            label="Program Advisor"
-            placeholder="Select program advisor"
-            options={people}
-            value={current.advisor}
-            onChange={(v) => update({ advisor: v })}
-            open={open === "advisor"}
-            onToggle={toggle("advisor")}
-            searchPlaceholder="Search program advisors..."
-          />
-        </div>
+        <Select label="Program" placeholder="Select program" options={enrollments} value={enrollmentId} onChange={setEnrollmentId}
+          open={open === "program"} onToggle={toggle("program")} />
+        <Select
+          label="Instructor"
+          placeholder={loading ? "Loading…" : mentorOptions.length ? "Select instructor" : "No instructors available"}
+          options={mentorOptions}
+          value={mentorId}
+          onChange={(v) => pick({ mentor: v })}
+          open={open === "instructor"}
+          onToggle={toggle("instructor")}
+          searchPlaceholder="Search program instructors..."
+          disabled={loading || !mentorOptions.length}
+        />
+        <Select
+          label="Program Advisor"
+          placeholder={loading ? "Loading…" : advisorOptions.length ? "Select program advisor" : "No advisors available"}
+          options={advisorOptions}
+          value={advisorId}
+          onChange={(v) => pick({ advisor: v })}
+          open={open === "advisor"}
+          onToggle={toggle("advisor")}
+          searchPlaceholder="Search program advisors..."
+          disabled={loading || !advisorOptions.length}
+        />
+
+        {loadError && <FormError message={`Couldn't load the mentors for this program: ${describeError(loadError).message}`} />}
 
         {assigned.length > 0 && (
-          <div className={styles.summary}>
-            <h4 className={styles.summaryTitle}>Assign Mentor(s):</h4>
-            <ul className={styles.summaryList}>
+          <div className="rounded-lg bg-gray-50 px-4 py-3">
+            <h4 className="mb-2 text-sm leading-5 font-medium text-gray-700">Assign Mentor(s):</h4>
+            <ul className="flex flex-col gap-1.5">
               {assigned.map((a) => (
-                <li key={a.role}>
-                  <span className={styles.summaryName}>{a.name}</span>
-                  <span className={styles.summaryMeta}>
-                    {program} - <strong>{a.role}</strong>
+                <li key={a.role} className="flex flex-col text-sm leading-5">
+                  <span className="font-medium text-heading">{a.name}</span>
+                  <span className="text-slate-500">
+                    {program} - <strong className="font-medium">{a.role}</strong>
                   </span>
                 </li>
               ))}
             </ul>
           </div>
         )}
-
-        <Buttons confirm="Save" disabled={!program} onCancel={onClose} />
       </form>
+      <FormError message={error} />
     </Modal>
-  );
-}
-
-/** Short confirmation shown after an action completes. */
-export function Toast({ message, onDone }: { message: string; onDone: () => void }) {
-  useEffect(() => {
-    const t = setTimeout(onDone, 3500);
-    return () => clearTimeout(t);
-  }, [message, onDone]);
-  return createPortal(
-    <div className={styles.toast} role="status">
-      {message}
-    </div>,
-    document.body,
   );
 }

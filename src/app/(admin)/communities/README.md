@@ -16,11 +16,20 @@ join requests, messages, pins, and reaction keys are loaded from the documented
 Communities Admin endpoints. The UI sends supported list search, page-based
 pagination, and message cursor pagination to the backend.
 
-Supported operations include channel create/update/delete, join-request
-approval/rejection, member moderation, and message send/delete/react/pin. The
-community create/update request requires an icon payload whose schema is
-undocumented, and there is no documented community-delete endpoint. Those
-community-level actions remain disabled instead of sending guessed requests.
+Supported operations include community create, edit and activate / deactivate,
+channel create/update/delete, join-request approval/rejection, member
+moderation, and message send/delete/react/pin.
+
+**Create / edit community** (enabled 2026-12-04, tested live on staging with
+"[TEST] Portal QA Community"): `POST /communities/admin` and
+`PATCH /communities/admin/:id` with `name`, `description` and `categoryTag`
+(free text; the form suggests the categories already in use). The icon is
+optional: it is uploaded first with purpose `COMMUNITY_ICON` (empty `context`
+for a new community, `{ communityId }` when editing) and sent as `icon`
+(`publicId`, `url`, `bytes`, `mimeType`, `resourceType`). Activate /
+deactivate is the same PATCH with `isActive`. There is still no delete endpoint,
+so Delete stays disabled. With no communities the page offers Create in its
+empty state.
 Message attachments remain disabled because no upload integration is available
 in this module.
 

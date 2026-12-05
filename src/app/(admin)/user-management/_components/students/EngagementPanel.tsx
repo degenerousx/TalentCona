@@ -15,7 +15,7 @@ export default function EngagementPanel({ studentName, studentId, enrollmentId }
         <div className={styles.panel}>
           <div className={styles.stats}>
             <div className={`${styles.stat} ${styles.statBlue}`}>
-              <VideoIcon size={32} color="#155DFC" />
+              <VideoIcon size={32} className="text-blue-600" />
               <p className={styles.value}>{sessions}</p>
               <p className={styles.label}>Sessions Completed</p>
             </div>
@@ -35,7 +35,7 @@ export default function EngagementPanel({ studentName, studentId, enrollmentId }
               {communities} {communities === 1 ? "community" : "communities"}.
             </p>
             <p className={styles.lastActive}>
-              <ActivityIcon size={16} color="#4A5565" strokeWidth={1.67} />
+              <ActivityIcon size={16} className="text-gray-600" strokeWidth={1.67} />
               Last active: {lastActiveAt ? `${formatDate(lastActiveAt)}, ${formatTime(lastActiveAt)}` : "no activity yet"}
             </p>
           </section>

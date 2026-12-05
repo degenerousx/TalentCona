@@ -1,13 +1,13 @@
 "use client";
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, ImageIcon } from "lucide-react";
+import { ImageIcon } from "lucide-react";
 import { describeError } from "@/components/ui/States";
+import { PageHeader } from "@/components/ui/PageHeader";
 import { ApiError } from "@/lib/api";
 import { cn } from "@/lib/cn";
-import { createProgram, setProgramCover, updateProgram, useProgramsMutation, useSchools } from "./api";
+import { createProgram, setProgramCover, updateProgram, useProgramsMutation, useSchoolProgramTitles, useSchools } from "./api";
 import type { ProgramDraft } from "./data";
 import { Field, FormError, ListEditor, Select, TextArea, TextInput, useSaving } from "./FormFields";
 
@@ -150,6 +150,12 @@ export function ProgramWizard({
   const [cover, setCover] = useState<File | null>(null);
   // Set once the program exists, so a retry after a failed cover upload updates it instead of creating a second one.
   const [savedId, setSavedId] = useState(programId);
+  const schoolTitles = useSchoolProgramTitles(draft.schoolId);
+  // Another program in this school with the same name (ignoring case and spaces) — allowed, but easy to confuse (QA, 2026-12-04).
+  const normalise = (t: string) => t.trim().replace(/s+/g, " ").toLowerCase();
+  const sameName = draft.title.trim()
+    ? (schoolTitles.data ?? []).filter((p) => p.id !== (savedId ?? programId) && normalise(p.title) === normalise(draft.title))
+    : [];
   const create = useProgramsMutation(createProgram);
   const update = useProgramsMutation(updateProgram);
   const uploadCover = useProgramsMutation(setProgramCover);
@@ -194,16 +200,7 @@ export function ProgramWizard({
 
   return (
     <div className="flex flex-col gap-6">
-      <h1 className="text-[28px] leading-[1.3] font-bold text-slate-900 sm:text-[32px]">
-        <Link
-          href={programId ? `/manage-programs/${programId}` : "/manage-programs"}
-          className="inline-flex items-center gap-2 rounded hover:text-primary"
-          aria-label={`Back — ${title}`}
-        >
-          <ArrowLeft aria-hidden className="size-7" />
-          {title}
-        </Link>
-      </h1>
+      <PageHeader title={title} backHref={programId ? `/manage-programs/${programId}` : "/manage-programs"} backLabel="Back" />
 
       {/* Step progress */}
       <nav aria-label="Program setup steps" className="flex flex-col gap-2">
@@ -270,9 +267,21 @@ export function ProgramWizard({
                   value={draft.title}
                   onChange={set("title")}
                   placeholder="Full-Stack Development"
+                  aria-describedby={sameName.length ? `${formId}-duplicate-note` : undefined}
                 />
               )}
             </Field>
+            {sameName.length > 0 && (
+              <p
+                id={`${formId}-duplicate-note`}
+                role="status"
+                className="-mt-2 rounded-lg bg-warning-soft px-4 py-3 text-sm leading-5 text-heading"
+              >
+                {sameName.length === 1 ? "Another program" : `${sameName.length} other programs`} in this school{" "}
+                {sameName.length === 1 ? "is" : "are"} already called “{draft.title.trim()}”. Students and admins won&apos;t be able
+                to tell them apart — consider a more specific name.
+              </p>
+            )}
             <Field label="Description" required>
               {(id) => (
                 <TextArea

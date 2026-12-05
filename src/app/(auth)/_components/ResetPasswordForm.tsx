@@ -63,7 +63,7 @@ export default function ResetPasswordForm() {
             This reset link is incomplete. Open the link from your email again, or request a new one.
           </p>
         </header>
-        <Link href="/forgot-password" className="self-center py-2 text-sm leading-5 text-[#0b1026] hover:underline">
+        <Link href="/forgot-password" className="self-center py-2 text-sm leading-5 text-heading hover:underline">
           Request a new link
         </Link>
       </div>

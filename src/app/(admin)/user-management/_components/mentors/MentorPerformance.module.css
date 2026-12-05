@@ -23,26 +23,26 @@
 }
 
 .blue {
-  background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%);
+  background: linear-gradient(135deg, var(--color-blue-50) 0%, var(--color-blue-100) 100%);
 }
 
 .purple {
-  background: linear-gradient(135deg, #faf5ff 0%, #f3e8ff 100%);
+  background: linear-gradient(135deg, var(--color-purple-50) 0%, var(--color-purple-100) 100%);
 }
 
 .green {
-  background: linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%);
+  background: linear-gradient(135deg, var(--color-green-50) 0%, var(--color-green-100) 100%);
 }
 
 .yellow {
-  background: linear-gradient(135deg, #fefce8 0%, #fef9c2 100%);
+  background: linear-gradient(135deg, var(--color-yellow-50) 0%, var(--color-yellow-100) 100%);
 }
 
 .label {
   margin: 0;
   font-size: 14px;
   line-height: 20px;
-  color: #4a5565;
+  color: var(--color-gray-600);
 }
 
 .value {
@@ -52,7 +52,7 @@
   font-size: 30px;
   font-weight: 700;
   line-height: 36px;
-  color: #101828;
+  color: var(--color-gray-900);
   text-overflow: ellipsis;
   white-space: nowrap;
   transform: translateY(-1.78px);
@@ -68,7 +68,7 @@
   font-size: 30px;
   font-weight: 700;
   line-height: 38px;
-  color: #0b1026;
+  color: var(--color-heading);
   transform: translate(0.33px, 0.33px);
 }
 
@@ -83,7 +83,7 @@
   font-size: 18px;
   font-weight: 600;
   line-height: 28px;
-  color: #101828;
+  color: var(--color-gray-900);
   transform: translateY(-1.22px);
 }
 
@@ -107,7 +107,7 @@
   gap: 16px;
   min-height: 76px;
   padding: 0 16px;
-  background: #f9fafb;
+  background: var(--color-gray-50);
   border-radius: 8px;
 }
 
@@ -127,10 +127,10 @@
   width: 52px;
   height: 52px;
   border-radius: 50%;
-  background: linear-gradient(135deg, #c27aff 0%, #fb64b6 100%);
+  background: linear-gradient(135deg, var(--color-purple-400) 0%, var(--color-pink-400) 100%);
   font-size: 24px;
   line-height: 32px;
-  color: #ffffff;
+  color: var(--color-white);
 }
 
 .text {
@@ -144,7 +144,7 @@
   font-size: 16px;
   font-weight: 500;
   line-height: 24px;
-  color: #101828;
+  color: var(--color-gray-900);
   white-space: nowrap;
   transform: translateY(-2.11px);
 }
@@ -154,13 +154,13 @@
 }
 
 .nameLink:hover {
-  color: #302a91;
+  color: var(--color-primary);
 }
 
 .meta {
   font-size: 14px;
   line-height: 20px;
-  color: #4a5565;
+  color: var(--color-gray-600);
   white-space: nowrap;
 }
 
@@ -168,7 +168,7 @@
   margin: 0;
   font-size: 14px;
   line-height: 20px;
-  color: #6a7282;
+  color: var(--color-gray-500);
 }
 
 @media (max-width: 1199px) {

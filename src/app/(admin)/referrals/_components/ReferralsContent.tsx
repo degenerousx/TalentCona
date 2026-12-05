@@ -13,7 +13,6 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Input } from "@/components/shadcn/input";
 import { Label } from "@/components/shadcn/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/shadcn/popover";
-import { Toaster } from "@/components/shadcn/sonner";
 
 type Tab = "overview" | "ledger" | "queue" | "settings";
 
@@ -84,7 +83,6 @@ export default function ReferralsContent() {
             </>
           )}
         </div>
-      <Toaster />
     </div>
   );
 }

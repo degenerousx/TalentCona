@@ -3,7 +3,6 @@
 import { useState } from "react";
 import { Search } from "lucide-react";
 import { toast } from "sonner";
-import { Toaster } from "@/components/shadcn/sonner";
 import { Modal } from "@/components/ui/Modal";
 import { Pill, type PillTone } from "@/components/ui/Pill";
 import { EmptyState, QueryState, describeError } from "@/components/ui/States";
@@ -13,7 +12,6 @@ import {
   REPORT_STATUSES,
   humanize,
   updateReportStatus,
-  useMentorApplications,
   useMentorshipReports,
   useUserMutation,
   type MentorshipReport,
@@ -22,7 +20,7 @@ import {
 
 /**
  * Mentorship reports students file against a mentor or advisor
- * (GET /mentorship/admin/reports, PATCH …/:reportId/status). No Figma frame —
+ * (GET /mentors/admin/reports, PATCH …/:reportId/status). No Figma frame —
  * built with the portal's house components.
  */
 
@@ -40,10 +38,7 @@ const fmt = (d: Date) => d.toLocaleDateString(undefined, { day: "numeric", month
 
 export default function ReportsPanel() {
   const reports = useMentorshipReports();
-  // Reports carry only the reported user's id; mentors' names come from their applications.
-  const applications = useMentorApplications();
-  const names = new Map((applications.data ?? []).map((a) => [a.mentorUserId, a.name]));
-  const reportedName = (r: MentorshipReport) => r.reported ?? names.get(r.reportedUserId) ?? `Unknown ${r.targetRole.toLowerCase()}`;
+  const reportedName = (r: MentorshipReport) => r.reported;
   const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState<MentorshipReport | null>(null);
@@ -132,7 +127,6 @@ export default function ReportsPanel() {
           }}
         />
       )}
-      <Toaster />
     </div>
   );
 }
@@ -222,8 +216,8 @@ function ReportModal({
                 <li key={i}>
                   <button
                     type="button"
-                    onClick={() => (f.assetId ? void openMedia(f.assetId) : f.url && window.open(f.url, "_blank", "noopener"))}
-                    className="rounded-md border border-gray-200 px-3 py-1.5 text-sm text-brand hover:bg-slate-50"
+                    onClick={() => f.assetId && void openMedia(f.assetId)}
+                    className="rounded-md border border-gray-200 px-3 py-1.5 text-sm text-primary hover:bg-slate-50"
                   >
                     {f.label}
                   </button>

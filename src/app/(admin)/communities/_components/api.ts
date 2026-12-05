@@ -1,5 +1,6 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
+import { uploadMedia } from "@/lib/media";
 import type {
   Activity,
   ActivityPage,
@@ -334,6 +335,54 @@ export function useCommunityReactionKeys() {
   return useQuery<{ reactionKeys: string[] }>({
     queryKey: queryKeys.reactionKeys,
     queryFn: () => api<{ reactionKeys: string[] }>("/communities/admin/reaction-keys"),
+  });
+}
+
+/** What the Create / Edit Community form sends. A new `icon` file is uploaded first; leave it out to keep the current icon. */
+export type CommunityInput = { name: string; description: string; category: string; icon?: File };
+
+/**
+ * Uploads the community icon (purpose COMMUNITY_ICON). A new community has no
+ * id yet, so its icon is uploaded with an empty context (the backend files it
+ * under ".../icon/new/"); an existing one passes its id.
+ */
+async function uploadCommunityIcon(file: File, communityId?: string) {
+  const asset = await uploadMedia({ purpose: "COMMUNITY_ICON", context: communityId ? { communityId } : {}, file });
+  return { ...asset, resourceType: "image" };
+}
+
+/** POST /communities/admin — name, description and category; the icon is optional. Returns the new community. */
+export function useCreateCommunity() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: CommunityInput) => {
+      const icon = input.icon ? await uploadCommunityIcon(input.icon) : undefined;
+      const created = await api<ApiCommunity>("/communities/admin", {
+        method: "POST",
+        body: { name: input.name, description: input.description, categoryTag: input.category, ...(icon && { icon }) },
+      });
+      return toCommunity(created);
+    },
+    onSuccess: () => client.invalidateQueries({ queryKey: queryKeys.communities }),
+  });
+}
+
+/** PATCH /communities/admin/:id — edit the details, or switch the community on / off (`isActive`). */
+export function useUpdateCommunity() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, input, isActive }: { id: string; input?: CommunityInput; isActive?: boolean }) => {
+      const icon = input?.icon ? await uploadCommunityIcon(input.icon, id) : undefined;
+      return api(`/communities/admin/${encodeURIComponent(id)}`, {
+        method: "PATCH",
+        body: {
+          ...(input && { name: input.name, description: input.description, categoryTag: input.category }),
+          ...(icon && { icon }),
+          ...(isActive !== undefined && { isActive }),
+        },
+      });
+    },
+    onSuccess: () => client.invalidateQueries({ queryKey: queryKeys.communities }),
   });
 }
 

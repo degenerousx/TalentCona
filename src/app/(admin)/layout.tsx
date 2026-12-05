@@ -5,6 +5,7 @@ import MainScroll from "@/components/layout/MainScroll";
 import RequirePrivilege from "@/components/layout/RequirePrivilege";
 import ScrollLock from "@/components/layout/ScrollLock";
 import Sidebar from "@/components/layout/Sidebar";
+import { Toaster } from "@/components/shadcn/sonner";
 
 /** Shared shell (header + sidebar) for every admin module. Don't edit per-module. */
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
@@ -26,6 +27,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           </MainScroll>
         </div>
       </div>
+      {/* The one toaster: modules call toast() from "sonner" and never mount their own. */}
+      <Toaster />
     </AuthGate>
   );
 }

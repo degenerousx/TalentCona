@@ -25,14 +25,14 @@ export default function RequirePrivilege({ children }: { children: React.ReactNo
 function Gate({ privilege, children }: { privilege: Privilege; children: React.ReactNode }) {
   if (useCan(privilege)) return children;
   return (
-    <NoAccess description="Your admin account doesn't have permission for this section. Ask a super admin if you need it." />
+    <NoAccess description="Your admin account doesn't have permission for this section. Contact TalentCona support if you need it." />
   );
 }
 
 function AdvisorGate({ children }: { children: React.ReactNode }) {
   if (useIsProgramAdvisor()) return children;
   return (
-    <NoAccess description="This section is for program advisors. Ask a super admin to make you a program advisor if you need it." />
+    <NoAccess description="This section is for program advisors. Contact TalentCona support if you need access." />
   );
 }
 

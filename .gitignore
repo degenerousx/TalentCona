@@ -27,3 +27,8 @@ next-env.d.ts
 .vscode/*
 !.vscode/extensions.json
 .idea
+
+# Local notes for the team lead — not in the repo
+docs/
+claude.md
+CLAUDE.md

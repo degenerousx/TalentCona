@@ -1,9 +1,9 @@
 "use client";
 
-import { useCallback, useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { useHashTab } from "@/lib/useHashTab";
 import { CircleAlertIcon, ClockIcon, CreditCardIcon, DollarSignIcon, TrendingUpIcon } from "@/components/icons";
-import { Toast } from "../../user-management/_components/shared/ActionModals";
+import { toast } from "sonner";
 import {
   EXPENSES,
   FINANCE_STATS as S,
@@ -92,8 +92,6 @@ function WalletCard({ title, total, tone, lines, note }: { title: string; total:
 
 export default function FinancialOps() {
   const [tab, setTab] = useHashTab(TAB_IDS);
-  const [toast, setToast] = useState<string | null>(null);
-  const clearToast = useCallback(() => setToast(null), []);
 
   return (
     <div className={styles.page}>
@@ -248,7 +246,7 @@ export default function FinancialOps() {
                       <Status value={w.status} />
                     </td>
                     <td>
-                      <button type="button" className={styles.view} onClick={() => setToast(`Details for ${w.user}'s withdrawal are coming soon.`)}>
+                      <button type="button" className={styles.view} onClick={() => toast(`Details for ${w.user}'s withdrawal are coming soon.`)}>
                         View
                       </button>
                     </td>
@@ -264,7 +262,6 @@ export default function FinancialOps() {
         </div>
       </section>
 
-      {toast && <Toast message={toast} onDone={clearToast} />}
     </div>
   );
 }

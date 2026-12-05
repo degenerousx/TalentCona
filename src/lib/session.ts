@@ -26,8 +26,8 @@ export type AdminInfo = {
   mfaEnrolledAt?: string | null;
   /**
    * Takes part in mentorship as a Program Advisor (My Mentees, Sessions).
-   * Not in the login/refresh response yet (asked the backend, 2026-11-11) —
-   * absent means unknown, and those modules stay visible.
+   * Sent by login and refresh (backend, 2026-11-26). Absent means unknown, and
+   * those modules stay visible.
    */
   isProgramAdvisor?: boolean;
 };

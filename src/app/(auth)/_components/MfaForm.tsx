@@ -122,7 +122,7 @@ export default function MfaForm() {
     <div className="flex w-full flex-col items-center gap-6">
       <header className="flex w-full flex-col items-center gap-3 text-center">
         {/* Same badge as the "Check Your Email" screen. */}
-        <div className="grid size-[72px] shrink-0 place-items-center rounded-full border-[6px] border-[#e4e1f7] bg-brand">
+        <div className="grid size-[72px] shrink-0 place-items-center rounded-full border-[6px] border-primary-soft bg-primary">
           <ShieldCheck
             aria-hidden
             className="size-8 text-white"
@@ -130,10 +130,10 @@ export default function MfaForm() {
           />
         </div>
         <div className="flex flex-col gap-1.5">
-          <h1 className="text-2xl leading-[1.3] font-semibold text-[#0b1026]">
+          <h1 className="text-2xl leading-[1.3] font-semibold text-heading">
             {enrolling ? "Set Up Two-Factor Authentication" : "Verify It's You"}
           </h1>
-          <p className="text-base leading-5 text-[#0f172a]">
+          <p className="text-base leading-5 text-heading">
             {enrolling
               ? "Admin accounts need a second step at sign-in. It takes about a minute."
               : "Enter the 6-digit code from your authenticator app."}
@@ -177,7 +177,7 @@ export default function MfaForm() {
           <div className="flex flex-col gap-2.5">
             <label
               htmlFor="code"
-              className="text-sm leading-[17px] text-[#212121]"
+              className="text-sm leading-[17px] text-ink"
             >
               Authentication code
             </label>
@@ -196,7 +196,7 @@ export default function MfaForm() {
             type="button"
             disabled={!hydrated || !enrollment.data}
             onClick={() => setStage("code")}
-            className="h-12 w-full rounded-md bg-brand text-sm leading-5 font-semibold text-white transition-colors hover:bg-[#27227a] disabled:cursor-not-allowed disabled:opacity-70"
+            className="h-12 w-full rounded-md bg-primary text-sm leading-5 font-semibold text-white transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-70"
           >
             Next
           </button>
@@ -204,7 +204,7 @@ export default function MfaForm() {
           <button
             type="submit"
             disabled={!ready}
-            className="h-12 w-full rounded-md bg-brand text-sm leading-5 font-semibold text-white transition-colors hover:bg-[#27227a] disabled:cursor-not-allowed disabled:opacity-70"
+            className="h-12 w-full rounded-md bg-primary text-sm leading-5 font-semibold text-white transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-70"
           >
             {submitting
               ? "Verifying…"
@@ -222,7 +222,7 @@ export default function MfaForm() {
               setCode("");
               setError(null);
             }}
-            className="self-center py-1 text-sm leading-5 text-brand hover:underline"
+            className="self-center py-1 text-sm leading-5 text-primary hover:underline"
           >
             Back to the QR code
           </button>
@@ -230,15 +230,15 @@ export default function MfaForm() {
 
         {!enrolling && (
           <p className="text-center text-xs leading-5 text-muted-foreground">
-            Lost access to your authenticator app? Ask a super admin to reset
-            your two-factor authentication.
+            Lost access to your authenticator app? Contact TalentCona support to
+            reset your two-factor authentication.
           </p>
         )}
 
         <Link
           href="/sign-in"
           onClick={forgetSecret}
-          className="self-center py-1 text-sm leading-5 text-[#0b1026] hover:underline"
+          className="self-center py-1 text-sm leading-5 text-heading hover:underline"
         >
           Back to sign in
         </Link>

@@ -3,8 +3,9 @@
 import { useEffect, useId, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, ChevronDown, ImageIcon } from "lucide-react";
+import { ChevronDown, ImageIcon } from "lucide-react";
 import { ErrorState, LoadingState } from "@/components/ui/States";
+import { PageHeader } from "@/components/ui/PageHeader";
 import { cn } from "@/lib/cn";
 import { useProgramOptions, type DuplicateLaptop, type ImageChange } from "./api";
 import { brands, processors, type LaptopDraft, type LaptopStatus, type StorageType } from "./data";
@@ -277,16 +278,7 @@ export function LaptopWizard({
 
   return (
     <div className="flex flex-col gap-6">
-      <h1 className="text-[28px] leading-[1.3] font-bold text-slate-900 sm:text-[32px]">
-        <Link
-          href="/laptops"
-          className="inline-flex items-center gap-2 rounded hover:text-primary"
-          aria-label={`Back to Laptops — ${title}`}
-        >
-          <ArrowLeft aria-hidden className="size-7" />
-          {title}
-        </Link>
-      </h1>
+      <PageHeader title={title} backHref="/laptops" backLabel="Back to Laptops" />
 
       {/* Step progress */}
       <nav aria-label="Laptop setup steps" className="flex flex-col gap-2">

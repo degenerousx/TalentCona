@@ -35,8 +35,8 @@
   flex-direction: column;
   gap: 16px;
   padding: 24.89px;
-  background: #ffffff;
-  border: 0.89px solid #f5f5f7;
+  background: var(--color-white);
+  border: 0.89px solid var(--color-hairline);
   border-radius: 8px;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1), 0 1px 2px -1px rgba(0, 0, 0, 0.1);
 }
@@ -63,11 +63,11 @@
   width: 64px;
   height: 64px;
   border-radius: 50%;
-  background: #bfa3ff;
+  background: var(--color-accent-light);
   font-size: 20px;
   font-weight: 700;
   line-height: 28px;
-  color: #491a99;
+  color: var(--color-accent-deep);
 }
 
 .identity {
@@ -83,14 +83,14 @@
   font-size: 18px;
   font-weight: 600;
   line-height: 28px;
-  color: #3a3a3a;
+  color: var(--color-ink);
   transform: translateY(-1.22px);
 }
 
 .email {
   font-size: 14px;
   line-height: 20px;
-  color: #0f172a;
+  color: var(--color-slate-900);
   text-decoration: none;
 }
 
@@ -113,9 +113,9 @@
   height: 20px;
   margin-top: 8px;
   padding: 2px 8px;
-  background: #e0e0e0;
+  background: var(--color-zinc-200);
   font-weight: 500;
-  color: #455a64;
+  color: var(--color-gray-600);
 }
 
 .badge {
@@ -125,29 +125,29 @@
 }
 
 .pending {
-  background: #fef9c2;
-  color: #894b00;
+  background: var(--color-yellow-100);
+  color: var(--color-yellow-800);
 }
 
 .approved {
-  background: #dcfce7;
-  color: #016630;
+  background: var(--color-green-100);
+  color: var(--color-green-800);
 }
 
 .rejected {
-  background: #ffe2e2;
-  color: #9f0712;
+  background: var(--color-red-100);
+  color: var(--color-red-800);
 }
 
 .bio {
   min-height: 72px;
   margin: 0;
   padding: 16px;
-  background: #f5f5f7;
+  background: var(--color-hairline);
   border-radius: 8px;
   font-size: 14px;
   line-height: 20px;
-  color: #3a3a3a;
+  color: var(--color-ink);
 }
 
 /* ---------- Details ---------- */
@@ -170,7 +170,7 @@
   font-size: 12px;
   font-weight: 500;
   line-height: 16px;
-  color: #9e9e9e;
+  color: var(--color-muted);
   text-transform: uppercase;
 }
 
@@ -183,7 +183,7 @@
   font-size: 14px;
   font-weight: 500;
   line-height: 20px;
-  color: #3a3a3a;
+  color: var(--color-ink);
 }
 
 .detail dd svg {
@@ -216,12 +216,12 @@
 .chip {
   height: 23.99px;
   padding: 4px 12px;
-  background: #f3e8ff;
+  background: var(--color-purple-100);
   border-radius: 4px;
   font-size: 12px;
   font-weight: 500;
   line-height: 16px;
-  color: #722fff;
+  color: var(--color-accent);
   white-space: nowrap;
 }
 
@@ -237,7 +237,7 @@
   gap: 4px;
   font-size: 14px;
   line-height: 20px;
-  color: #722fff;
+  color: var(--color-accent);
   text-decoration: none;
   transform: translateY(-1px);
 }
@@ -256,7 +256,7 @@
   gap: 12px;
   min-height: 152px;
   padding: 24px 24px 0;
-  background: #faf5ff;
+  background: var(--color-purple-50);
   border-radius: 8px;
 }
 
@@ -274,7 +274,7 @@
   font-size: 18px;
   font-weight: 600;
   line-height: 28px;
-  color: #101828;
+  color: var(--color-gray-900);
   transform: translateY(-1.22px);
 }
 
@@ -299,7 +299,7 @@
 }
 
 .trophy:focus-visible {
-  outline: 2px solid #a5a0e0;
+  outline: 2px solid var(--color-primary);
   outline-offset: 2px;
 }
 
@@ -307,7 +307,7 @@
   font-size: 18px;
   font-weight: 600;
   line-height: 28px;
-  color: #101828;
+  color: var(--color-gray-900);
   transform: translateY(0.78px);
 }
 
@@ -323,13 +323,13 @@
   margin: 0;
   font-size: 14px;
   line-height: 20px;
-  color: #4a5565;
+  color: var(--color-gray-600);
 }
 
 /* ---------- Footer ---------- */
 .footer {
   padding-top: 16px;
-  border-top: 0.89px solid #f5f5f7;
+  border-top: 0.89px solid var(--color-hairline);
 }
 
 .actions {
@@ -354,25 +354,25 @@
 .reject {
   width: 117.81px;
   padding: 0 0 0 24.89px;
-  background: #ffffff;
-  border: 0.89px solid #f44336;
-  color: #f44336;
+  background: var(--color-white);
+  border: 0.89px solid var(--color-danger);
+  color: var(--color-danger);
 }
 
 .reject:hover {
-  background: #fef2f2;
+  background: var(--color-red-50);
 }
 
 .approve {
   width: 133.86px;
   padding: 0 0 0 24px;
-  background: #00c853;
+  background: var(--color-success);
   border: 0;
-  color: #ffffff;
+  color: var(--color-white);
 }
 
 .approve:hover:not(:disabled) {
-  background: #00b34a;
+  background: var(--color-green-600);
 }
 
 .approve:disabled {
@@ -382,9 +382,9 @@
 
 .undo {
   padding: 0 16px;
-  background: #ffffff;
-  border: 0.89px solid #d1d5dc;
-  color: #364153;
+  background: var(--color-white);
+  border: 0.89px solid var(--color-gray-300);
+  color: var(--color-gray-700);
 }
 
 /* ---------- Responsive ---------- */

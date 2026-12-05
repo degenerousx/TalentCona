@@ -4,7 +4,6 @@ import { useState } from "react";
 import { CircleX, Clock3, Plus, RotateCcw, Ban, Search } from "lucide-react";
 import { toast } from "sonner";
 
-import { Toaster } from "@/components/shadcn/sonner";
 import { Button } from "@/components/ui/Button";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { EmptyState, ErrorState, QueryState } from "@/components/ui/States";
@@ -306,7 +305,6 @@ export default function AdminManagementContent() {
       )}
 
       {prompt}
-      <Toaster />
     </div>
   );
 }
@@ -501,7 +499,7 @@ function MembersTable({
                 </td>
                 <td className={td}>{m.isProgramAdvisor ? "Yes" : "No"}</td>
                 <td className={cn(td, "leading-5")}>
-                  {m.programs.length ? m.programs.map((p) => p.title || "Untitled program").join(", ") : "-"}
+                  <Programs titles={m.programs.map((p) => p.title || "Untitled program")} />
                 </td>
                 <td className={cn(td, "whitespace-nowrap")}>{m.lastLogin ? formatDateTime(m.lastLogin) : "Never"}</td>
                 <td className={td}>
@@ -538,6 +536,22 @@ function Access({ privileges, labels }: { privileges: string[]; labels: Map<stri
     <div className="flex flex-wrap gap-1" title={names.join(", ")}>
       {names.slice(0, 2).map((n) => <RolePill key={n}>{n}</RolePill>)}
       {names.length > 2 && <RolePill>+{names.length - 2}</RolePill>}
+    </div>
+  );
+}
+
+/** First two programs, the rest as "+N" (all of them in the tooltip), so a busy advisor doesn't stretch the row. */
+function Programs({ titles }: { titles: string[] }) {
+  if (titles.length === 0) return <span className="text-muted-foreground">-</span>;
+  const extra = titles.length - 2;
+  return (
+    <div className="flex flex-col gap-1" title={extra > 0 ? titles.join(", ") : undefined}>
+      {titles.slice(0, 2).map((t, i) => (
+        <span key={`${t}-${i}`} className="truncate">
+          {t}
+        </span>
+      ))}
+      {extra > 0 && <RolePill>+{extra} more</RolePill>}
     </div>
   );
 }
