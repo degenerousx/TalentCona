@@ -4,16 +4,9 @@ import { useDeferredValue, useEffect, useRef, useState } from "react";
 import { Hash, MessageCircle, Pin, Search, SendHorizontal, Smile, Users } from "lucide-react";
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui/States";
 import { cn } from "@/lib/cn";
-import { ActionMenu } from "./shared";
-import {
-  toPost,
-  useCommunityChat,
-  useCommunityMessageAction,
-  useCommunityPins,
-  useCommunityReactionKeys,
-  useSendCommunityMessage,
-} from "./api";
-import type { Channel, Community, Post } from "./data";
+import { ActionMenu, ReactionPicker } from "./shared";
+import { toPost, useCommunityChat, useCommunityMessageAction, useCommunityPins, useSendCommunityMessage } from "./api";
+import { REACTION_EMOJIS, type Channel, type Community, type Post } from "./data";
 
 const avatarGradient = "bg-linear-135 from-[#ad46ff] to-[#f6339a]";
 
@@ -27,7 +20,6 @@ function Avatar({ text }: { text: string }) {
 
 function PostItem({
   post,
-  reactionKeys,
   disabled,
   onReact,
   onTogglePin,
@@ -35,14 +27,12 @@ function PostItem({
   onDelete,
 }: {
   post: Post;
-  reactionKeys: string[];
   disabled: boolean;
   onReact: (emoji: string) => void;
   onTogglePin: () => void;
   onReply: () => void;
   onDelete: () => void;
 }) {
-  const addReaction = reactionKeys.find((key) => !post.reactions.some((reaction) => reaction.emoji === key));
   return (
     <li className="flex flex-col gap-3">
       {post.pinned && (
@@ -71,15 +61,7 @@ function PostItem({
                 <span className="text-sm">{reaction.emoji}</span>{reaction.count}
               </button>
             ))}
-            <button
-              type="button"
-              aria-label="Add reaction"
-              disabled={disabled || !addReaction}
-              onClick={() => addReaction && onReact(addReaction)}
-              className="grid size-7 place-items-center rounded-full border border-gray-200 text-gray-500 hover:bg-gray-50 disabled:opacity-50"
-            >
-              <Smile aria-hidden className="size-4" />
-            </button>
+            <ReactionPicker emojis={REACTION_EMOJIS} disabled={disabled} onPick={onReact} />
           </div>
           {post.replies > 0 && (
             <button type="button" onClick={onReply} className="flex w-fit items-center gap-2 text-sm leading-5 text-purple-600 hover:underline">
@@ -123,7 +105,6 @@ export function ChannelChat({
 
   const chatQuery = useCommunityChat(channelId, deferredQuery);
   const pinsQuery = useCommunityPins(channelId);
-  const reactionKeysQuery = useCommunityReactionKeys();
   const sendMutation = useSendCommunityMessage(community.id, channelId);
   const addReaction = useCommunityMessageAction(community.id, channelId, "react");
   const pinMessage = useCommunityMessageAction(community.id, channelId, "pin");
@@ -135,8 +116,8 @@ export function ChannelChat({
   }, []);
 
   const channel = channels.find((item) => item.id === channelId);
-  const queryError = chatQuery.error ?? pinsQuery.error ?? reactionKeysQuery.error;
-  const queryLoading = chatQuery.isLoading || pinsQuery.isLoading || reactionKeysQuery.isLoading;
+  const queryError = chatQuery.error ?? pinsQuery.error;
+  const queryLoading = chatQuery.isLoading || pinsQuery.isLoading;
   const mutationError =
     sendMutation.error ?? addReaction.error ?? pinMessage.error ?? unpinMessage.error ?? deleteMessage.error;
   const mutationPending =
@@ -152,9 +133,8 @@ export function ChannelChat({
         onRetry={() => {
           void chatQuery.refetch();
           void pinsQuery.refetch();
-          void reactionKeysQuery.refetch();
         }}
-        retrying={chatQuery.isFetching || pinsQuery.isFetching || reactionKeysQuery.isFetching}
+        retrying={chatQuery.isFetching || pinsQuery.isFetching}
       />
     );
   }
@@ -163,7 +143,6 @@ export function ChannelChat({
   const posts = (chatQuery.data?.pages.flatMap((page) => page.items) ?? []).map((message) =>
     toPost(message, pinnedMessageIds),
   );
-  const reactionKeys = reactionKeysQuery.data?.reactionKeys ?? [];
 
   const send = () => {
     const text = draft.trim();
@@ -274,7 +253,6 @@ export function ChannelChat({
                 <PostItem
                   key={post.id}
                   post={post}
-                  reactionKeys={reactionKeys}
                   disabled={mutationPending}
                   onReact={(reactionKey) => addReaction.mutate({ messageId: post.id, reactionKey })}
                   onTogglePin={() => (post.pinned ? unpinMessage : pinMessage).mutate({ messageId: post.id })}
