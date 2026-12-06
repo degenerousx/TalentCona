@@ -126,7 +126,6 @@ const queryKeys = {
   joinRequests: (communityId: string) => ["communities", communityId, "join-requests"] as const,
   messages: (channelId: string, search: string) => ["communities", "channel", channelId, "messages", search] as const,
   pins: (channelId: string) => ["communities", "channel", channelId, "pins"] as const,
-  reactionKeys: ["communities", "reaction-keys"] as const,
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -331,13 +330,6 @@ export function useCommunityPins(channelId: string) {
   });
 }
 
-export function useCommunityReactionKeys() {
-  return useQuery<{ reactionKeys: string[] }>({
-    queryKey: queryKeys.reactionKeys,
-    queryFn: () => api<{ reactionKeys: string[] }>("/communities/admin/reaction-keys"),
-  });
-}
-
 /** What the Create / Edit Community form sends. A new `icon` file is uploaded first; leave it out to keep the current icon. */
 export type CommunityInput = { name: string; description: string; category: string; icon?: File };
 
@@ -485,7 +477,7 @@ export function useSendCommunityMessage(communityId: string, channelId: string) 
     mutationFn: (text: string) =>
       api(`/communities/admin/channels/${encodeURIComponent(channelId)}/messages`, {
         method: "POST",
-        body: JSON.stringify({ body: text, attachments: [] }),
+        body: { body: text, attachments: [] },
       }),
     onSuccess: async () => {
       await Promise.all([
