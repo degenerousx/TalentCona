@@ -78,8 +78,7 @@
 }
 
 .name {
-  /* Fixed 28px row on desktop (as designed); long names may wrap on narrow screens. */
-  min-height: 28px;
+  height: 28px;
   margin: 0 0 2px;
   font-size: 18px;
   font-weight: 600;
@@ -89,8 +88,6 @@
 }
 
 .email {
-  max-width: 100%;
-  overflow-wrap: anywhere;
   font-size: 14px;
   line-height: 20px;
   color: var(--color-slate-900);
@@ -193,10 +190,18 @@
   flex: none;
 }
 
-/* The expertise chips (24px) overflow the 20px row and run wider than the column, as in the design. */
-.detail:last-child dd {
-  width: max-content;
-  max-width: calc(200% + 16px);
+/* Expertise takes a full row that grows with its chips, so many skills never cover the links below. */
+.detailWide {
+  width: 100%;
+}
+
+.detailWide dd {
+  align-items: flex-start;
+  height: auto;
+}
+
+.detailWide dd svg {
+  margin-top: 4px;
 }
 
 .chips {

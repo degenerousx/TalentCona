@@ -8,7 +8,9 @@ import { resetPassword } from "@/lib/auth";
 import { EyeOffIcon, EyeOpenIcon } from "./icons";
 import SuccessModal from "./SuccessModal";
 import styles from "./ResetPasswordForm.module.css";
+import { useHydrated } from "./useHydrated";
 
+/** Password input with a show/hide toggle; also used by the accept-invite page. */
 export function PasswordField({ id, label, autoComplete }: { id: string; label: string; autoComplete: string }) {
   const [visible, setVisible] = useState(false);
 
@@ -25,6 +27,7 @@ export function PasswordField({ id, label, autoComplete }: { id: string; label: 
           // Backend minimum.
           minLength={8}
           onInput={(e) => {
+            e.currentTarget.setCustomValidity("");
             const confirm = e.currentTarget.form?.elements.namedItem("confirmPassword");
             if (confirm instanceof HTMLInputElement) confirm.setCustomValidity("");
           }}
@@ -49,6 +52,7 @@ export default function ResetPasswordForm() {
   const [success, setSuccess] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<{ message: string; linkExpired: boolean } | null>(null);
+  const hydrated = useHydrated();
 
   if (!token) {
     return (
@@ -74,6 +78,7 @@ export default function ResetPasswordForm() {
       </header>
 
       <form
+        method="post"
         className={styles.form}
         noValidate
         onSubmit={async (e) => {
@@ -121,7 +126,7 @@ export default function ResetPasswordForm() {
           </p>
         )}
 
-        <button type="submit" className={styles.primary} disabled={submitting}>
+        <button type="submit" className={styles.primary} disabled={!hydrated || submitting}>
           {submitting ? "Saving…" : "Proceed"}
         </button>
       </form>

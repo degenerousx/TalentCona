@@ -1,52 +1,32 @@
 /**
- * Sessions — static content from the Figma "Mentees" section (293:34928):
- * sessions page 293:35929, call 293:36423, "you left" summary 293:36544,
+ * Sessions — UI types and constants for the Figma "Mentees" section
+ * (293:34928): sessions page 293:35929, "you left" summary 293:36544,
  * request / reschedule / cancel popups 293:36704 – 293:37169 and the success
  * popups 293:36632 – 293:37256.
  *
- * No API yet: swap these constants for fetches when the backend lands.
+ * The data comes from `api.ts`.
  */
+
+export type SessionStatus = "Pending" | "Confirmed" | "Completed" | "Cancelled" | "Declined";
 
 export type Session = {
   id: string;
   mentee: string;
   initials: string;
   topic: string;
+  /** Display text, e.g. "Tomorrow, 3:00 PM". */
   when: string;
-  status: "Confirmed" | "Completed";
+  status: SessionStatus;
+  /** The student's mentor assignment and the admin's role in it — what availability is looked up by. */
+  assignmentId: string;
+  facilitatorRole: "Mentor" | "Advisor";
+  /** ISO times — what reschedule and the session summary work from. */
+  startsAt: string;
+  endsAt: string;
+  durationMinutes: number;
+  /** The admin's own rating: null = not rated yet, undefined = not known (not in this response). */
+  feedback?: { rating: number | null } | null;
 };
-
-export const upcomingSessions: Session[] = [
-  {
-    id: "react-best-practices",
-    mentee: "Alex Smith",
-    initials: "AS",
-    topic: "React Best Practices",
-    when: "Tomorrow, 3:00 PM",
-    status: "Confirmed",
-  },
-  {
-    id: "state-management-deep-dive",
-    mentee: "Maria Johnson",
-    initials: "MJ",
-    topic: "State Management Deep Dive",
-    when: "Jan 10, 2:00 PM",
-    status: "Confirmed",
-  },
-];
-
-export const recentSessions: Session[] = [
-  {
-    id: "component-lifecycle",
-    mentee: "Sarah Connor",
-    initials: "SC",
-    topic: "Component Lifecycle",
-    when: "Jan 5, 2026",
-    status: "Completed",
-  },
-];
-
-export const getSession = (id: string) => [...upcomingSessions, ...recentSessions].find((s) => s.id === id);
 
 /* -------------------------------------------------------------------------- */
 /* Pending requests                                                           */
@@ -80,40 +60,16 @@ export type SessionRequest =
       reason: string;
     });
 
-export const pendingRequests: SessionRequest[] = [
-  {
-    id: "req-reschedule",
-    kind: "reschedule",
-    student: "Sarah Chen",
-    program: "Frontend Development & Front-End Development Program",
-    topic: "React Best Practices",
-    reason: "I have an unexpected client meeting at the original time. Would this new time work for you?",
-    currentTime: "Tomorrow, 2:00 PM",
-    proposedDate: "Jan 22, 2026",
-    proposedTime: "4:00 PM",
-  },
-  {
-    id: "req-session",
-    kind: "session",
-    student: "Sarah Chen",
-    program: "Frontend Development & Front-End Development Program",
-    topic: "React Best Practices",
-    date: "Monday, December 29, 2025",
-    time: "09:00 AM (60 minutes)",
-    eventType: "Learning Session",
-    discuss: "None",
-  },
-  {
-    id: "req-cancellation",
-    kind: "cancellation",
-    student: "Michael Obi",
-    program: "Frontend Development & Front-End Development Program",
-    topic: "Final Project Review",
-    when: "Jan 20, 6:00 PM",
-    reason:
-      "I'm unfortunately dealing with a personal emergency and need to cancel. We can reschedule for next week.",
-  },
-];
+/* -------------------------------------------------------------------------- */
+/* My availability                                                            */
+/* -------------------------------------------------------------------------- */
+
+export const WEEK_DAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"] as const;
+
+export type WeekDay = (typeof WEEK_DAYS)[number];
+
+/** Weekday → the slot indexes (see `SLOT_BLOCKS` in api.ts) the advisor is free. */
+export type WeeklyAvailability = Record<WeekDay, number[]>;
 
 /** Reasons offered by the "Cancel Session" popup. */
 export const cancelReasons = [
@@ -123,9 +79,3 @@ export const cancelReasons = [
   "Technical difficulties",
   "Other",
 ];
-
-/** Slots offered by the reschedule "Time" dropdown. */
-export const timeSlots = ["9:00 AM", "10:00 AM", "11:00 AM", "12:00 PM", "2:00 PM", "3:00 PM", "4:00 PM", "5:00 PM"];
-
-/** Session summary shown after leaving a call (293:36544). */
-export const sampleSummary = { duration: "45 min", start: "2:00 PM", end: "2:45 PM" };

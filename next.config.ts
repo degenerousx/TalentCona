@@ -11,17 +11,13 @@ const nextConfig: NextConfig = {
   // backend. Called directly, the refresh cookie would be a third-party cookie,
   // which Safari and incognito Chrome block.
   // /auth/* keeps its path because the cookie is scoped to Path=/auth/refresh.
-  // The push service worker (public/sw.js) must never be served stale.
+  // Next re-adds the icon <link>s on every page change and serves them with
+  // max-age=0 and no ETag, so the browser downloaded them again on each click.
+  // The links carry a content hash (?favicon.<hash>), so a changed icon gets a
+  // new URL anyway; a day's cache is safe.
   async headers() {
-    return [
-      {
-        source: "/sw.js",
-        headers: [
-          { key: "Content-Type", value: "application/javascript; charset=utf-8" },
-          { key: "Cache-Control", value: "no-cache, no-store, must-revalidate" },
-        ],
-      },
-    ];
+    const cache = [{ key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=604800" }];
+    return ["/favicon.ico", "/icon.png", "/apple-icon.png"].map((source) => ({ source, headers: cache }));
   },
   async rewrites() {
     return [

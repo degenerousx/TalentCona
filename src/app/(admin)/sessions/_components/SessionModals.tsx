@@ -16,7 +16,9 @@ import {
 } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
 import { cn } from "@/lib/cn";
-import { cancelReasons, timeSlots, type Session, type SessionRequest } from "./data";
+import { dateKey, useAvailableDays, useStartTimes } from "./api";
+import { cancelReasons, type Session, type SessionRequest } from "./data";
+import { RatingStars } from "./RatingStars";
 
 /* -------------------------------------------------------------------------- */
 /* Building blocks                                                            */
@@ -67,11 +69,11 @@ function StudentCard({ request, children }: { request: SessionRequest; children:
           aria-hidden
           className="grid size-10 shrink-0 place-items-center rounded-full bg-linear-to-br from-[#c27aff] to-[#fb64b6] text-base text-white"
         >
-          {request.student[0]}
+          {request.student[0]?.toUpperCase()}
         </span>
         <div>
           <p className="text-base leading-6 text-heading">{request.student}</p>
-          <p className="text-xs leading-4 text-slate-900">{request.program}</p>
+          {request.program && <p className="text-xs leading-4 text-slate-900">{request.program}</p>}
         </div>
       </div>
       {children}
@@ -98,7 +100,10 @@ function ActionButton({
   return (
     <button
       type="button"
-      className={cn("h-9 rounded-lg px-4 text-sm leading-5 font-medium", buttonTones[tone])}
+      className={cn(
+        "h-9 rounded-lg px-4 text-sm leading-5 font-medium disabled:cursor-not-allowed disabled:opacity-60",
+        buttonTones[tone],
+      )}
       {...props}
     >
       {children}
@@ -106,9 +111,21 @@ function ActionButton({
   );
 }
 
-function Footer({ children }: { children: React.ReactNode }) {
-  return <div className="flex flex-wrap justify-end gap-3">{children}</div>;
+function Footer({ error, children }: { error?: Error | null; children: React.ReactNode }) {
+  return (
+    <div className="flex flex-col gap-3">
+      {error && (
+        <p role="alert" className="text-sm leading-5 text-[#d72836]">
+          {error.message}
+        </p>
+      )}
+      <div className="flex flex-wrap justify-end gap-3">{children}</div>
+    </div>
+  );
 }
+
+/** What a modal that saves something needs from its mutation. */
+type Saving = { pending?: boolean; error?: Error | null };
 
 const titleClass = "text-xl leading-7 text-slate-900";
 const subtitle = (text: string) => <p className="text-sm leading-5 text-[#5d5d5d]">{text}</p>;
@@ -116,6 +133,31 @@ const subtitle = (text: string) => <p className="text-sm leading-5 text-[#5d5d5d
 /* -------------------------------------------------------------------------- */
 /* Success popup (293:36632 – 293:37256)                                      */
 /* -------------------------------------------------------------------------- */
+
+/** Rate a past session from Recent Sessions — the same stars as the "you left" page. */
+export function RateModal({ session, onClose }: { session: Session; onClose: () => void }) {
+  return (
+    <Modal
+      open
+      size="sm"
+      title="Rate Session"
+      titleClassName={titleClass}
+      subtitle={subtitle(`${session.topic} with ${session.mentee}, ${session.when}`)}
+      onClose={onClose}
+      footer={
+        <Footer>
+          <ActionButton tone="plain" onClick={onClose}>
+            Close
+          </ActionButton>
+        </Footer>
+      }
+    >
+      <div className="py-2 text-center">
+        <RatingStars session={session} />
+      </div>
+    </Modal>
+  );
+}
 
 export function SuccessModal({ message, onClose }: { message: string; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -173,11 +215,13 @@ export function RequestModal({
   request,
   onClose,
   onResolve,
+  pending,
+  error,
 }: {
   request: SessionRequest;
   onClose: () => void;
   onResolve: (outcome: RequestOutcome) => void;
-}) {
+} & Saving) {
   if (request.kind === "reschedule") {
     return (
       <Modal
@@ -188,11 +232,11 @@ export function RequestModal({
         subtitle={subtitle(`${request.student} has requested to reschedule your session`)}
         onClose={onClose}
         footer={
-          <Footer>
-            <ActionButton tone="decline" onClick={() => onResolve("declined")}>
+          <Footer error={error}>
+            <ActionButton tone="decline" disabled={pending} onClick={() => onResolve("declined")}>
               Decline Request
             </ActionButton>
-            <ActionButton tone="approve" onClick={() => onResolve("approved")}>
+            <ActionButton tone="approve" disabled={pending} onClick={() => onResolve("approved")}>
               Approve Reschedule
             </ActionButton>
           </Footer>
@@ -230,7 +274,7 @@ export function RequestModal({
   if (request.kind === "session") {
     const rows = [
       { icon: Calendar, label: "Date & Time", value: [request.date, request.time] },
-      { icon: BookOpen, label: "Topic", value: ["Front-End Development Program"] },
+      { icon: BookOpen, label: "Topic", value: [request.topic] },
       { icon: BookOpen, label: "Event Type", value: [request.eventType] },
       { icon: MessageSquare, label: "What would you like to discuss?", value: [request.discuss] },
     ];
@@ -243,11 +287,11 @@ export function RequestModal({
         subtitle={subtitle(`${request.student} has requested to schedule a session`)}
         onClose={onClose}
         footer={
-          <Footer>
-            <ActionButton tone="decline" onClick={() => onResolve("declined")}>
+          <Footer error={error}>
+            <ActionButton tone="decline" disabled={pending} onClick={() => onResolve("declined")}>
               Decline Request
             </ActionButton>
-            <ActionButton tone="approve" onClick={() => onResolve("approved")}>
+            <ActionButton tone="approve" disabled={pending} onClick={() => onResolve("approved")}>
               Approve Session
             </ActionButton>
           </Footer>
@@ -286,11 +330,11 @@ export function RequestModal({
       subtitle={subtitle(`${request.student} has requested to cancel your session`)}
       onClose={onClose}
       footer={
-        <Footer>
-          <ActionButton tone="keep" onClick={() => onResolve("declined")}>
+        <Footer error={error}>
+          <ActionButton tone="keep" disabled={pending} onClick={() => onResolve("declined")}>
             Keep Session
           </ActionButton>
-          <ActionButton tone="danger" onClick={() => onResolve("approved")}>
+          <ActionButton tone="danger" disabled={pending} onClick={() => onResolve("approved")}>
             Approve Cancellation
           </ActionButton>
         </Footer>
@@ -337,15 +381,28 @@ function SessionSummary({ session, showTime }: { session: Session; showTime?: bo
 
 const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
 
-/** Month grid date picker; days before today are disabled. */
-function DatePicker({ value, onChange }: { value: Date | null; onChange: (d: Date) => void }) {
+const startOfMonth = (d: Date) => new Date(d.getFullYear(), d.getMonth(), 1);
+
+/** Month grid date picker; days before today, and days `isOpen` rejects, are disabled. */
+function DatePicker({
+  value,
+  onChange,
+  month,
+  onMonthChange,
+  isOpen = () => true,
+}: {
+  value: Date | null;
+  onChange: (d: Date) => void;
+  month: Date;
+  onMonthChange: (month: Date) => void;
+  isOpen?: (d: Date) => boolean;
+}) {
   const today = startOfDay(new Date());
-  const [month, setMonth] = useState(() => new Date(today.getFullYear(), today.getMonth(), 1));
   const first = month.getDay();
   const days = Array.from({ length: 42 }, (_, i) => new Date(month.getFullYear(), month.getMonth(), i - first + 1));
   const label = month.toLocaleDateString("en-US", { month: "long", year: "numeric" });
-  const shift = (n: number) => setMonth(new Date(month.getFullYear(), month.getMonth() + n, 1));
-  const canGoBack = month > new Date(today.getFullYear(), today.getMonth(), 1);
+  const shift = (n: number) => onMonthChange(new Date(month.getFullYear(), month.getMonth() + n, 1));
+  const canGoBack = month > startOfMonth(today);
 
   return (
     <div className="rounded-[10px] border border-gray-200 p-4">
@@ -379,7 +436,7 @@ function DatePicker({ value, onChange }: { value: Date | null; onChange: (d: Dat
         ))}
         {days.map((d) => {
           const inMonth = d.getMonth() === month.getMonth();
-          const past = d < today;
+          const past = d < today || !isOpen(d);
           const selected = value?.getTime() === d.getTime();
           const isToday = d.getTime() === today.getTime();
           return (
@@ -411,20 +468,28 @@ function DatePicker({ value, onChange }: { value: Date | null; onChange: (d: Dat
 }
 
 const fieldLabel = "text-sm leading-5 font-medium text-slate-900";
+const hint = "text-sm leading-5 text-slate-600";
+const alert = "text-sm leading-5 text-[#d72836]";
 
 export function RescheduleModal({
   session,
   onClose,
   onSubmit,
+  pending,
+  error: saveError,
 }: {
   session: Session;
   onClose: () => void;
-  onSubmit: (when: string) => void;
-}) {
+  onSubmit: (change: { startsAt: Date; reason: string }) => void;
+} & Saving) {
   const formId = useId();
+  const [month, setMonth] = useState(() => startOfMonth(new Date()));
   const [date, setDate] = useState<Date | null>(null);
   const [time, setTime] = useState("");
+  const [reason, setReason] = useState("");
   const [error, setError] = useState("");
+  const days = useAvailableDays(session, month);
+  const times = useStartTimes(session, date);
 
   return (
     <Modal
@@ -435,12 +500,12 @@ export function RescheduleModal({
       subtitle={subtitle(`Reschedule your session with ${session.mentee}`)}
       onClose={onClose}
       footer={
-        <Footer>
+        <Footer error={saveError}>
           <ActionButton tone="plain" onClick={onClose}>
             Cancel
           </ActionButton>
-          <ActionButton tone="primary" type="submit" form={formId}>
-            Submit
+          <ActionButton tone="primary" type="submit" form={formId} disabled={pending}>
+            {pending ? "Saving…" : "Submit"}
           </ActionButton>
         </Footer>
       }
@@ -451,8 +516,9 @@ export function RescheduleModal({
         onSubmit={(e) => {
           e.preventDefault();
           if (!date) return setError("Choose a new date.");
-          const day = date.toLocaleDateString("en-US", { month: "short", day: "numeric" });
-          onSubmit(`${day}, ${time}`);
+          const startsAt = new Date(time);
+          if (!time || startsAt <= new Date()) return setError("Choose a time in the future.");
+          onSubmit({ startsAt, reason: reason.trim() });
         }}
       >
         <Notice tone="warning" title="Reschedule">
@@ -467,6 +533,8 @@ export function RescheduleModal({
             id={`${formId}-reason`}
             required
             rows={2}
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
             placeholder="Please explain why you need to reschedule..."
             className="rounded-lg border border-primary px-3 py-2 text-sm leading-5 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-primary/20"
           />
@@ -477,11 +545,19 @@ export function RescheduleModal({
             value={date}
             onChange={(d) => {
               setDate(d);
+              setTime("");
               setError("");
             }}
+            month={month}
+            onMonthChange={setMonth}
+            // Nothing can be picked until the month's free days are known.
+            isOpen={(d) => !!days.data?.has(dateKey(d))}
           />
+          {days.isPending && <p className={hint}>Checking your availability…</p>}
+          {days.error && <p role="alert" className={alert}>Couldn&apos;t load your availability. {days.error.message}</p>}
+          {days.data?.size === 0 && <p className={hint}>You have no free time this month. Try the next month.</p>}
           {error && (
-            <p role="alert" className="text-sm leading-5 text-[#d72836]">
+            <p role="alert" className={alert}>
               {error}
             </p>
           )}
@@ -494,13 +570,21 @@ export function RescheduleModal({
             <select
               id={`${formId}-time`}
               required
+              disabled={!times.data?.length}
               value={time}
-              onChange={(e) => setTime(e.target.value)}
-              className="h-10 w-full appearance-none rounded-lg border border-gray-300 bg-white px-3 pr-10 text-sm leading-5 text-slate-900"
+              onChange={(e) => {
+                setTime(e.target.value);
+                setError("");
+              }}
+              className="h-10 w-full appearance-none rounded-lg border border-gray-300 bg-white px-3 pr-10 text-sm leading-5 text-slate-900 disabled:bg-gray-50 disabled:text-slate-500"
             >
-              <option value="">Choose a time slot</option>
-              {timeSlots.map((t) => (
-                <option key={t}>{t}</option>
+              <option value="">
+                {!date ? "Choose a date first" : times.isPending ? "Loading times…" : "Choose a time slot"}
+              </option>
+              {times.data?.map((t) => (
+                <option key={t.startsAt.toISOString()} value={t.startsAt.toISOString()}>
+                  {t.label}
+                </option>
               ))}
             </select>
             <ChevronDown
@@ -508,6 +592,10 @@ export function RescheduleModal({
               className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-slate-500"
             />
           </div>
+          {times.error && <p role="alert" className={alert}>Couldn&apos;t load times for this day. {times.error.message}</p>}
+          {times.data?.length === 0 && (
+            <p className={hint}>No free {session.durationMinutes}-minute slot left on this day. Pick another date.</p>
+          )}
         </div>
       </form>
     </Modal>
@@ -518,13 +606,16 @@ export function CancelModal({
   session,
   onClose,
   onSubmit,
+  pending,
+  error,
 }: {
   session: Session;
   onClose: () => void;
-  onSubmit: () => void;
-}) {
+  onSubmit: (cancellation: { reason: string; otherText: string }) => void;
+} & Saving) {
   const formId = useId();
   const [reason, setReason] = useState("");
+  const [otherText, setOtherText] = useState("");
 
   return (
     <Modal
@@ -535,9 +626,9 @@ export function CancelModal({
       subtitle={subtitle(`Cancel your session with ${session.mentee}`)}
       onClose={onClose}
       footer={
-        <Footer>
-          <ActionButton tone="danger" type="submit" form={formId}>
-            Submit
+        <Footer error={error}>
+          <ActionButton tone="danger" type="submit" form={formId} disabled={pending}>
+            {pending ? "Saving…" : "Submit"}
           </ActionButton>
         </Footer>
       }
@@ -547,7 +638,7 @@ export function CancelModal({
         className="flex flex-col gap-5"
         onSubmit={(e) => {
           e.preventDefault();
-          onSubmit();
+          onSubmit({ reason, otherText: reason === "Other" ? otherText : "" });
         }}
       >
         <Notice tone="danger" title="Cancellation">
@@ -581,6 +672,8 @@ export function CancelModal({
                 id={`${formId}-other`}
                 required
                 rows={3}
+                value={otherText}
+                onChange={(e) => setOtherText(e.target.value)}
                 placeholder="Please specify your reason..."
                 className="rounded-lg border border-gray-300 px-3 py-2 text-sm leading-5 placeholder:text-slate-500 focus:border-primary focus:outline-none"
               />

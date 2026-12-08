@@ -1,14 +1,7 @@
-"use client";
-
 import Link from "next/link";
 import { WelcomeHeading } from "@/components/layout/CurrentAdmin";
 import GrowthChart from "./GrowthChart";
-import { useLiveDashboard } from "./LiveDashboard";
-import { ago } from "@/components/notifications/api";
-import { useCan } from "@/lib/permissions";
-import { useRecentAudit } from "./recentAudit";
-import type { LogType } from "../../audit-logs/_components/model";
-import { GROWTH, PENDING_REVIEWS, PERFORMANCE, STATS, type Stat } from "./data";
+import { ACTIVITY, GROWTH, PENDING_REVIEWS, PERFORMANCE, STATS, type Activity, type Stat } from "./data";
 import {
   CircleAlertIcon,
   CircleCheckIcon,
@@ -31,16 +24,15 @@ const STAT_ICONS = {
   trend: TrendingUpIcon,
 };
 
-/** Recent Activity icon by the audit event's type (primaryCategory). */
-const ACTIVITY_STYLE: Record<LogType, { bg: string; color: string; Icon: typeof UsersIcon }> = {
-  Change: { bg: "#DBEAFE", color: "#155DFC", Icon: FileTextIcon },
-  Approval: { bg: "#DCFCE7", color: "#00A63E", Icon: CircleCheckIcon },
-  Critical: { bg: "#FFE4E6", color: "#E11D48", Icon: CircleAlertIcon },
-  Security: { bg: "#FFEDD4", color: "#F54900", Icon: CircleAlertIcon },
-  Access: { bg: "#F3F4F6", color: "#4A5565", Icon: UserCheckIcon },
+const ACTIVITY_STYLE: Record<Activity["kind"], { bg: string; color: string; Icon: typeof UsersIcon }> = {
+  student: { bg: "#DBEAFE", color: "#155DFC", Icon: UsersIcon },
+  payment: { bg: "#DCFCE7", color: "#00A63E", Icon: CircleCheckIcon },
+  flag: { bg: "#FFE2E2", color: "#E7000B", Icon: CircleAlertIcon },
+  mentor: { bg: "#DBEAFE", color: "#155DFC", Icon: UserCheckIcon },
+  success: { bg: "#DCFCE7", color: "#00A63E", Icon: CircleCheckIcon },
 };
 
-function StatCard({ stat, value, title }: { stat: Stat; value: string; title?: string }) {
+function StatCard({ stat }: { stat: Stat }) {
   const Icon = STAT_ICONS[stat.icon];
   return (
     <div className={styles.stat}>
@@ -50,9 +42,7 @@ function StatCard({ stat, value, title }: { stat: Stat; value: string; title?: s
         </span>
         <span className={stat.badgeTone === "warning" ? styles.badgeWarning : styles.badge}>{stat.badge}</span>
       </div>
-      <p className={styles.statValue} title={title}>
-        {value}
-      </p>
+      <p className={styles.statValue}>{stat.value}</p>
       <div className={styles.statBottom}>
         <span className={styles.statLabel}>{stat.label}</span>
         {stat.href && (
@@ -66,11 +56,6 @@ function StatCard({ stat, value, title }: { stat: Stat; value: string; title?: s
 }
 
 export default function DashboardView() {
-  const live = useLiveDashboard();
-  // Recent Activity: the newest audit log events (GET /audit/logs).
-  const canOpenLog = useCan("VIEW_AUDIT_LOG");
-  const feed = useRecentAudit();
-  const recent = feed.data ?? [];
   return (
     <div className={styles.dashboard}>
       <header className={styles.welcome}>
@@ -80,12 +65,7 @@ export default function DashboardView() {
 
       <section className={styles.stats} aria-label="Key metrics">
         {STATS.map((stat) => (
-          <StatCard
-            key={stat.label}
-            stat={stat}
-            value={stat.live ? live.stat[stat.live] : stat.value}
-            title={stat.live && !live.allowed ? "Needs the Manage users privilege" : undefined}
-          />
+          <StatCard key={stat.label} stat={stat} />
         ))}
       </section>
 
@@ -106,45 +86,17 @@ export default function DashboardView() {
         <section className={`${styles.panel} ${styles.activity}`} aria-labelledby="activity-title">
           <h2 id="activity-title" className={styles.panelTitle}>Recent Activity</h2>
           <ul className={styles.activityList}>
-            {recent.length === 0 && (
-              <li className={styles.activityItem}>
-                <p className={styles.activityTime}>
-                  {!feed.allowed
-                    ? "Needs the View audit log privilege."
-                    : feed.isPending
-                      ? "Loading activity…"
-                      : feed.isError
-                        ? "Couldn't load recent activity."
-                        : "No activity in the last 30 days."}
-                </p>
-              </li>
-            )}
-            {recent.map((e) => {
-              const { bg, color, Icon } = ACTIVITY_STYLE[e.type];
-              const body = (
-                <>
+            {ACTIVITY.map((item) => {
+              const { bg, color, Icon } = ACTIVITY_STYLE[item.kind];
+              return (
+                <li key={item.text} className={styles.activityItem}>
                   <span className={styles.activityIcon} style={{ background: bg }}>
                     <Icon size={16} color={color} strokeWidth={2} />
                   </span>
                   <div>
-                    <p className={styles.activityText}>
-                      {e.actorName}: {e.activity}
-                    </p>
-                    <p className={styles.activityTime}>
-                      {e.at ? ago(e.at) : "—"} · {e.module}
-                    </p>
+                    <p className={styles.activityText}>{item.text}</p>
+                    <p className={styles.activityTime}>{item.time}</p>
                   </div>
-                </>
-              );
-              return (
-                <li key={e.id} className={styles.activityItem}>
-                  {canOpenLog ? (
-                    <Link href="/audit-logs" style={{ display: "contents" }} title="Open Audit & System Logs">
-                      {body}
-                    </Link>
-                  ) : (
-                    body
-                  )}
                 </li>
               );
             })}
@@ -167,15 +119,7 @@ export default function DashboardView() {
                   </span>
                   <div>
                     <p className={styles.reviewTitle}>{review.title}</p>
-                    <p className={styles.reviewMeta}>
-                      {!review.live
-                        ? `${review.count} pending`
-                        : live.pendingApplications !== undefined
-                          ? `${live.pendingApplications} pending`
-                          : live.pendingLoading
-                            ? "Loading…"
-                            : "—"}
-                    </p>
+                    <p className={styles.reviewMeta}>{review.count} pending</p>
                   </div>
                 </div>
                 <Link href={review.href} className={styles.reviewButton}>

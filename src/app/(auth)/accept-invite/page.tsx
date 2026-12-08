@@ -1,13 +1,12 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import AcceptInviteForm from "../_components/AcceptInviteForm";
 import AuthShell from "../_components/AuthShell";
+import AcceptInviteForm from "../_components/AcceptInviteForm";
 
 export const metadata: Metadata = {
   title: "Accept Invitation · TalentCona",
 };
 
-/** The invitation email links here: /accept-invite?token=… */
 export default function AcceptInvitePage() {
   return (
     <AuthShell

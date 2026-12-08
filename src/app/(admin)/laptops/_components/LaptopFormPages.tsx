@@ -1,39 +1,55 @@
 "use client";
 
-import Link from "next/link";
+import { useState } from "react";
+import { LoadingState, QueryState } from "@/components/ui/States";
+import { DuplicateLaptopError, PartialSaveError, useLaptop, useSaveLaptop } from "./api";
 import { emptyDraft, toDraft } from "./data";
 import { LaptopWizard } from "./LaptopWizard";
-import { useLaptops } from "./LaptopsStore";
 
 /** /laptops/new */
 export function AddLaptop() {
-  const { add } = useLaptops();
-  return <LaptopWizard mode="create" initial={emptyDraft} onSave={add} />;
-}
-
-/** /laptops/[laptopId]/edit — looked up client-side because the inventory lives in the store. */
-export function EditLaptop({ id }: { id: string }) {
-  const { laptops, update } = useLaptops();
-  const laptop = laptops.find((l) => l.id === id);
-
-  if (!laptop) {
-    return (
-      <div className="flex flex-col items-start gap-3 rounded-lg bg-white p-10">
-        <h1 className="text-xl font-bold text-slate-900">Laptop not found</h1>
-        <p className="text-sm text-slate-500">It may have been deleted, or the link is out of date.</p>
-        <Link href="/laptops" className="text-sm font-semibold text-primary hover:underline">
-          ← Back to Laptops
-        </Link>
-      </div>
-    );
-  }
+  const save = useSaveLaptop();
+  // Set when a create succeeded but a later step (specs/publish) failed: the
+  // laptop exists as a draft, so saving again updates it instead of creating a duplicate.
+  const [createdId, setCreatedId] = useState<string>();
 
   return (
     <LaptopWizard
-      key={laptop.id}
-      mode="edit"
-      initial={toDraft(laptop)}
-      onSave={(draft, status) => update(laptop.id, draft, status)}
+      mode="create"
+      initial={emptyDraft}
+      status={createdId ? "Draft" : undefined}
+      saving={save.isPending}
+      error={save.error?.message}
+      duplicate={save.error instanceof DuplicateLaptopError ? save.error.match : undefined}
+      onSave={(draft, publish, image) =>
+        save.mutateAsync({ id: createdId, draft, publish, status: "Draft", image }).catch((err) => {
+          if (err instanceof PartialSaveError) setCreatedId(err.laptopId);
+          throw err;
+        })
+      }
     />
+  );
+}
+
+/** /laptops/[laptopId]/edit */
+export function EditLaptop({ id }: { id: string }) {
+  const laptop = useLaptop(id);
+  const save = useSaveLaptop();
+
+  return (
+    <QueryState query={laptop} errorTitle="Couldn't load this laptop" loading={<LoadingState variant="block" />}>
+      {(l) => (
+        <LaptopWizard
+          key={l.id}
+          mode="edit"
+          initial={toDraft(l)}
+          status={l.status}
+          saving={save.isPending}
+          error={save.error?.message}
+          duplicate={save.error instanceof DuplicateLaptopError ? save.error.match : undefined}
+          onSave={(draft, publish, image) => save.mutateAsync({ id: l.id, draft, publish, status: l.status, image })}
+        />
+      )}
+    </QueryState>
   );
 }

@@ -50,7 +50,7 @@ export default function IdleTimeout() {
     const check = () => {
       if (signingOut || Date.now() - lastActivity < IDLE_MS) return;
       signingOut = true;
-      void logout({ idle: true });
+      void logout();
     };
 
     const interval = setInterval(check, CHECK_EVERY_MS);

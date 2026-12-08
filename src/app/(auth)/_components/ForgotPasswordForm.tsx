@@ -7,6 +7,7 @@ import { requestPasswordReset } from "@/lib/auth";
 import { cn } from "@/lib/cn";
 import { MailIcon } from "./icons";
 import styles from "./ForgotPasswordForm.module.css";
+import { useHydrated } from "./useHydrated";
 
 function errorMessage(err: unknown) {
   if (err instanceof ApiError && err.status === 429) return "Too many attempts. Wait a minute and try again.";
@@ -107,6 +108,7 @@ export default function ForgotPasswordForm() {
   const [sentTo, setSentTo] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const hydrated = useHydrated();
 
   if (sentTo) {
     return (
@@ -128,6 +130,7 @@ export default function ForgotPasswordForm() {
       </header>
 
       <form
+        method="post"
         className={styles.form}
         noValidate
         onSubmit={async (e) => {
@@ -158,7 +161,7 @@ export default function ForgotPasswordForm() {
           </p>
         )}
 
-        <button type="submit" className={styles.primary} disabled={submitting}>
+        <button type="submit" className={styles.primary} disabled={!hydrated || submitting}>
           {submitting ? "Sending…" : "Proceed"}
         </button>
       </form>

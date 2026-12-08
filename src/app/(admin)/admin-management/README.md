@@ -1,51 +1,72 @@
 # Admin Management
 
-- **Route:** `/admin-management` (needs `MANAGE_ADMINS`, or super admin)
+- **Route:** `/admin-management` (needs `MANAGE_ADMINS` or super admin)
 - **Design:** [Figma section "Admin Management"](https://www.figma.com/design/q8WJ8duI2FR5mc7ESAcUhi/Talent-cona-Admin-Portal--Copy-?node-id=293-18341)
-- **Status:** Integrated with the API. Types and hooks in `_components/api.ts`, UI types and
-  fixtures in `_components/data.ts`.
+- **API:** Postman "Admin App / Admin Management" — all calls are in `_components/api.ts`.
 
-## Endpoints
+## What it does
 
-| Feature | Endpoint |
+| Screen | Endpoint |
 |---|---|
-| Roles (privilege list for pickers and labels) | `GET /admin-portal/team/catalog` |
-| Pending Invitations tab | `GET /admin-portal/team/invitations/pending` |
-| Create New Admin (invite) | `POST /admin-portal/team/invitations` |
-| Resend / Revoke | `PATCH /admin-portal/team/invitations/:id/resend` · `…/revoke` |
-| Active Admins tab | `GET /admin-portal/team/members` |
-| Edit Role | `PUT /admin-portal/team/members/:userId` |
-| Deactivate / Reactivate | `PATCH /admin-portal/team/members/:userId/deactivate` · `…/reactivate` |
-| Program picker | `GET /programs/admin` (read only) |
-| Reset MFA | `POST /auth/admin/mfa/step-up` (your own code), then `DELETE /admin-portal/team/members/:userId/mfa` |
-| Accept invitation (invitee, no sign-in) | `GET /admin-portal/invitations/preview?token=` · `POST /admin-portal/invitations/accept` — page `/accept-invite` in `(auth)` |
+| Pending Invitations tab (Pending / Expired, time left) | `GET /admin-portal/team/invitations/pending` |
+| Resend / Revoke | `PATCH …/invitations/:id/resend` · `…/revoke` |
+| Admins tab (active and deactivated) | `GET /admin-portal/team/members` |
+| Create New Admin (sends the invite email) | `POST /admin-portal/team/invitations` |
+| Edit (privileges, program advisor, programs) | `PUT /admin-portal/team/members/:userId` |
+| Deactivate / Reactivate | `PATCH …/members/:userId/deactivate` · `…/reactivate` |
+| Reset MFA (inside Edit) | `DELETE …/members/:userId/mfa` |
+| Privilege checkboxes | `GET /admin-portal/team/catalog` |
+| Program picker | `GET /programs/admin` |
 
-## Notes
+## Differences from the design
 
-- **Roles are privileges.** The backend has no named roles (Communities Moderator,
-  Financial Officer…); an admin holds a list of privileges. The Role field is a multi-select
-  of the catalog, and the Role column shows each privilege's catalog label.
-- Edit can't change name or email — the API has no field for them — so they're read-only.
-- Inactive members stay in the Active Admins list with a Reactivate action. Your own row
-  has no Deactivate.
-- Resend and revoke send no body. The Postman examples show an old `roles` body that the
-  other endpoints no longer use; confirm with the backend if either returns 400.
+- **Privileges, not roles** (team decision, 2026-10-22). Figma has one "Role"
+  dropdown; the backend grants individual privileges, so the form lists the
+  catalog's privileges by group and the tables show the first two plus "+N".
+- Name and email are read-only when editing — the backend can't change them.
+- The second tab is "Admins", not "Active Admins": it also lists deactivated
+  admins (greyed, with Reactivate) if the backend returns them.
+- Added: Reactivate, Reset MFA, confirmations before Revoke / Deactivate /
+  Reactivate, a "Super admin" label.
+- Your own row and super admins have no actions.
+- Search (name or email) and status chips on both tabs: All / Pending / Expired
+  and All / Active / Deactivated. The lists accept only `page` and `pageSize`
+  (status, search and sort are rejected — staging 2026-10-23), so the screen
+  loads the whole list and filters and pages it in the browser.
+- A "2FA" label marks admins who have set up MFA; Reset MFA appears in Edit only
+  for them.
 
-## Privileges
+## Who can grant what
 
-- The privileges picked in Create New Admin are sent as `privileges` and granted **when the
-  invitee accepts** at `/accept-invite?token=…`. Edit Role changes them later (`PUT …/members/:id`).
-- The signed-in admin's privileges come from the login/refresh response. Each sidebar item and
-  every page under it needs its privilege (`src/config/navigation.ts`, enforced by
-  `RequirePrivilege`); super admins see everything. A change made by Edit Role applies at that
-  admin's next sign-in or token refresh (15 minutes at most).
-- Your own row has no actions. Super admins have no Edit Role (they already have everything).
+The backend blocks changes to yourself and to super admins, and a non-super
+admin can only grant privileges they hold — never `MANAGE_ADMINS` (team lead,
+2026-10-22). The form greys out the privileges you can't grant; ones the
+admin already has stay as they are.
 
-## Not done
+The program picker uses `GET /programs/admin`, which needs `MANAGE_PROGRAMS`.
+Admins without it can't assign programs: they can't make someone a program
+advisor, and an existing advisor's programs are kept as they are.
 
-- **Invitation link path:** the page is `/accept-invite?token=…`. The backend builds the emailed
-  link; confirm it points there (or tell us its path).
-- **Pagination:** lists load the first 100 records; the design has no paging controls.
-- The shape of a member's or invitation's `programs` items isn't documented (every example
-  is empty); `api.ts` accepts `{ id, title }` or `{ program: { id, title } }`. Check it
-  against a real advisor.
+Resend and Revoke send a body (team lead, 2026-10-22): the invitation's
+`fullName`, `email`, `privileges`, `isProgramAdvisor` and `programIds`, in the
+invite request's shape. Check the field names on the first staging test.
+
+## Step-up MFA
+
+Any action that answers `403 MFA_STEP_UP_REQUIRED` asks for an authenticator
+code (`useStepUp` in `_components/Dialogs.tsx`), re-stamps the session and
+retries. Only Reset MFA needs it in practice.
+
+## Status (2026-10-23)
+
+Tested on staging by the team lead: create/invite, accept, revoke, edit,
+deactivate and reactivate (2026-10-23); turning MFA on from My Profile and
+turning it off again with Reset MFA (2026-10-24). Every Admin Management
+feature has now been tested on staging.
+
+Admins can't be deleted — deactivation only; deleting is a backend task.
+Invite emails link to `/accept-invite?token=…` (base URL set by the backend).
+
+No open backend questions. Answered 2026-10-23: only Reset MFA needs step-up
+(edit, deactivate, reactivate and revoke worked without it), and an advisor's
+`programs` come back as `{ id, title }`.

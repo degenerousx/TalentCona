@@ -1,54 +1,52 @@
-/**
- * UI types for Admin Management. `api.ts` maps the backend's shapes onto these,
- * so components never see API field names.
- */
+/** Admin Management UI types. The screen reads the backend through ./api.ts. */
 
-/** A privilege the backend can grant, as listed by its catalog. */
-export type Role = {
-  privilege: string;
+/** A privilege as the catalog describes it. `id` is the backend name, e.g. MANAGE_USERS. */
+export type PrivilegeOption = {
+  id: string;
   label: string;
   group: string;
-  description?: string;
+  description: string | null;
 };
 
-export type InvitationStatus = "Pending" | "Expired";
+export type ProgramRef = { id: string; title: string };
+
+/** A program the invite form can assign an advisor to. */
+export type ProgramOption = ProgramRef & { school: string | null };
+
+export type AdminStatus = "Active" | "Inactive";
+
+export type TeamMember = {
+  id: string;
+  name: string;
+  email: string;
+  status: AdminStatus;
+  lastLogin: Date | null;
+  isSuperAdmin: boolean;
+  privileges: string[];
+  isProgramAdvisor: boolean;
+  programs: ProgramRef[];
+  /** Has set up an authenticator. */
+  mfaEnabled: boolean;
+};
 
 export type Invitation = {
   id: string;
   name: string;
   email: string;
-  /** Privilege codes; shown with their catalog labels. */
-  roles: string[];
-  status: InvitationStatus;
-  /** e.g. "18 hours", or "Expired". */
-  expires: string;
+  expiresAt: Date;
+  isExpired: boolean;
+  privileges: string[];
+  isProgramAdvisor: boolean;
+  programs: ProgramRef[];
+  invitedBy: string | null;
 };
 
-export type AdminStatus = "Active" | "Inactive";
-
-export type Admin = {
-  id: string;
+/** What the invite and edit forms send. Name and email can't change after the invite. */
+export type AdminDraft = {
   name: string;
   email: string;
-  isSuperAdmin: boolean;
-  roles: string[];
-  status: AdminStatus;
-  advisor: "Yes" | "No";
-  programIds: string[];
-  /** Program titles, or "-" when there are none. */
-  programs: string;
-  lastLogin: string;
-};
-
-export type ProgramOption = { id: string; name: string; category: string };
-
-/** What the create/edit dialog submits. */
-export type AdminForm = {
-  name: string;
-  email: string;
-  roles: string[];
+  privileges: string[];
   isProgramAdvisor: boolean;
   programIds: string[];
 };
 
-export type Page<T> = { items: T[]; total: number };

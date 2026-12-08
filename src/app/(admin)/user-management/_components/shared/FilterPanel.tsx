@@ -2,19 +2,16 @@
 
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { CalendarIcon, CheckboxIcon, ChevronDownBoldIcon, FilterIcon, SearchIcon, XIcon } from "@/components/icons";
-import { EMPTY_FILTERS, LAPTOP_OPTIONS, PAYMENT_OPTIONS, STATUS_OPTIONS, type StudentFilters } from "../filters";
+import { EMPTY_FILTERS, type StudentFilters } from "../data/studentFilters";
 import styles from "./FilterPanel.module.css";
 
-/** A plain string is its own value and label. */
-export type FilterOption = string | { value: string; label: string };
-const norm = (o: FilterOption) => (typeof o === "string" ? { value: o, label: o } : o);
-
-type ListKey = "programs" | "statuses" | "methods" | "laptop";
+type Options = Record<"programs" | "statuses" | "methods" | "laptop", string[]>;
+type ListKey = keyof Options;
 
 export type SelectProps = {
   label: string;
   allLabel: string;
-  options: FilterOption[];
+  options: string[];
   selected: string[];
   onChange: (next: string[]) => void;
   open: boolean;
@@ -22,14 +19,9 @@ export type SelectProps = {
   searchPlaceholder?: string;
   /** Let the list shrink to its options (the mentor rating lists are only 99px wide). */
   compact?: boolean;
-  /** The backend takes one value for this filter: picking an option replaces the previous one. */
-  single?: boolean;
-  /** Shown instead of the list while options load or fail. */
-  note?: string;
 };
 
-export function MultiSelect({ label, allLabel, options: raw, selected, onChange, open, onToggle, searchPlaceholder, compact, single, note }: SelectProps) {
-  const options = raw.map(norm);
+export function MultiSelect({ label, allLabel, options, selected, onChange, open, onToggle, searchPlaceholder, compact }: SelectProps) {
   const id = useId();
   const [search, setSearch] = useState("");
   const popRef = useRef<HTMLDivElement>(null);
@@ -40,11 +32,9 @@ export function MultiSelect({ label, allLabel, options: raw, selected, onChange,
   }, [open]);
 
   const q = search.trim().toLowerCase();
-  const visible = q ? options.filter((o) => o.label.toLowerCase().includes(q)) : options;
-  const labelOf = (v: string) => options.find((o) => o.value === v)?.label ?? v;
-  const summary = selected.length === 0 ? allLabel : selected.length === 1 ? labelOf(selected[0]) : `${selected.length} selected`;
-  const toggle = (o: string) =>
-    onChange(selected.includes(o) ? selected.filter((s) => s !== o) : single ? [o] : [...selected, o]);
+  const visible = q ? options.filter((o) => o.toLowerCase().includes(q)) : options;
+  const summary = selected.length === 0 ? allLabel : selected.length === 1 ? selected[0] : `${selected.length} selected`;
+  const toggle = (o: string) => onChange(selected.includes(o) ? selected.filter((s) => s !== o) : [...selected, o]);
 
   return (
     <div className={styles.field}>
@@ -94,19 +84,13 @@ export function MultiSelect({ label, allLabel, options: raw, selected, onChange,
               {allLabel}
             </button>
             {visible.map((o) => (
-              <label key={o.value} className={styles.option}>
-                <input
-                  type={single ? "radio" : "checkbox"}
-                  className={styles.srOnly}
-                  checked={selected.includes(o.value)}
-                  onChange={() => toggle(o.value)}
-                  onClick={() => single && selected.includes(o.value) && toggle(o.value)}
-                />
-                <CheckboxIcon checked={selected.includes(o.value)} />
-                <span>{o.label}</span>
+              <label key={o} className={styles.option}>
+                <input type="checkbox" className={styles.srOnly} checked={selected.includes(o)} onChange={() => toggle(o)} />
+                <CheckboxIcon checked={selected.includes(o)} />
+                <span>{o}</span>
               </label>
             ))}
-            {note ? <p className={styles.noMatch}>{note}</p> : visible.length === 0 && <p className={styles.noMatch}>No matches</p>}
+            {visible.length === 0 && <p className={styles.noMatch}>No matches</p>}
           </div>
         )}
       </div>
@@ -290,15 +274,12 @@ export function FilterDrawer({
 
 export default function FilterPanel({
   initial,
-  programs,
-  programsNote,
+  options,
   onApply,
   onClose,
 }: {
   initial: StudentFilters;
-  programs: FilterOption[];
-  /** "Loading programs…" / error text for the Programs list. */
-  programsNote?: string;
+  options: Options;
   onApply: (f: StudentFilters) => void;
   onClose: () => void;
 }) {
@@ -308,16 +289,16 @@ export default function FilterPanel({
 
   const set = <K extends keyof StudentFilters>(key: K, value: StudentFilters[K]) => setDraft((d) => ({ ...d, [key]: value }));
 
-  const select = (key: ListKey, label: string, allLabel: string, options: FilterOption[], extra: Partial<SelectProps> = {}) => (
+  const select = (key: ListKey, label: string, allLabel: string, searchPlaceholder?: string) => (
     <MultiSelect
       label={label}
       allLabel={allLabel}
-      options={options}
+      options={options[key]}
       selected={draft[key]}
       onChange={(v) => set(key, v)}
       open={openList === key}
       onToggle={() => setOpenList((o) => (o === key ? null : key))}
-      {...extra}
+      searchPlaceholder={searchPlaceholder}
     />
   );
 
@@ -331,9 +312,9 @@ export default function FilterPanel({
         onFrom={(v) => set("joinFrom", v)}
         onTo={(v) => set("joinTo", v)}
       />
-      {select("programs", "Programs", "All Programs", programs, { searchPlaceholder: "Search programs...", note: programsNote })}
-      {select("statuses", "Status", "All Statuses", STATUS_OPTIONS, { single: true })}
-      {select("methods", "Method of Payment", "All Methods", PAYMENT_OPTIONS, { single: true })}
+      {select("programs", "Programs", "All Programs", "Search programs...")}
+      {select("statuses", "Status", "All Statuses")}
+      {select("methods", "Method of Payment", "All Methods")}
       <RangeField
         label="Amount Paid (₦)"
         type="number"
@@ -342,7 +323,7 @@ export default function FilterPanel({
         onFrom={(v) => set("amountFrom", v)}
         onTo={(v) => set("amountTo", v)}
       />
-      {select("laptop", "Laptop Status", "All Statuses", LAPTOP_OPTIONS, { single: true })}
+      {select("laptop", "Laptop Status", "All Statuses")}
     </FilterDrawer>
   );
 }

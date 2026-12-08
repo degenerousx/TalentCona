@@ -3,80 +3,55 @@
 import { useId, useState } from "react";
 import { BarChart3 } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
-import { Tabs, TabPanel, type TabItem } from "@/components/ui/Tabs";
 import { cn } from "@/lib/cn";
-import {
-  newId,
-  type Lesson,
-  type MiniProject,
-  type ModuleStatus,
-  type OptionKey,
-  type ProgramModule,
-  type Question,
-  type Resource,
-  type ResourceKind,
-  type RubricCriterion,
-  type School,
-  type SchoolStatus,
-  type SchoolType,
+import type {
+  Lesson,
+  MiniProject,
+  ModuleStatus,
+  OptionKey,
+  ProgramModule,
+  Question,
+  Resource,
+  ResourceKind,
+  RubricCriterion,
+  School,
+  ScriptLine,
+  SchoolStatus,
+  SchoolType,
 } from "./data";
-import {
-  Field,
-  FileDrop,
-  ModalActions,
-  Select,
-  TextArea,
-  TextInput,
-} from "./FormFields";
+import { isWebUrl } from "./api";
+import { Field, FileDrop, FormError, ModalActions, Select, TextArea, TextInput, useSaving } from "./FormFields";
 
 /**
  * Add/Edit modals from the Manage Programs Figma section (Container frames
- * 293:21787 – 293:23135, 293:25970). Each one is mounted only while open and
- * hands the saved value back to its parent; nothing is persisted yet.
+ * 293:21787 – 293:23135, 293:25970). Each one is mounted only while open.
+ * `onSave` gets the form's values; the parent calls the API and closes the
+ * modal. If the save fails, the modal stays open and shows why (useSaving).
  */
 
-type ModalBase<T> = {
+type ModalBase<T, V = T> = {
   initial?: T;
   onClose: () => void;
-  onSave: (value: T) => void;
+  /** May be async; a rejection keeps the modal open with the error. */
+  onSave: (value: V) => unknown;
 };
 
 /** Reads a named field from a submitted form. */
 const read = (form: FormData, name: string) => String(form.get(name) ?? "").trim();
 
-function useSubmit(handler: (form: FormData) => void) {
-  return (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    handler(new FormData(e.currentTarget));
-  };
-}
-
 /* -------------------------------------------------------------------------- */
+
+export type ModuleInput = Pick<ProgramModule, "title" | "order" | "status" | "mcqPass" | "miniProjectRequired">;
 
 export function ModuleModal({
   initial,
   nextOrder,
   onClose,
   onSave,
-}: ModalBase<ProgramModule> & { nextOrder: number }) {
+}: ModalBase<ProgramModule, ModuleInput> & { nextOrder: number }) {
   const formId = useId();
-  const submit = useSubmit((f) => {
-    const title = read(f, "title");
-    onSave({
-      ...(initial ?? {
-        id: newId(),
-        completion: 0,
-        lessons: [],
-        scripts: [],
-        resources: [],
-        questions: [],
-        miniProjects: [],
-      }),
-      title,
-      order: Number(read(f, "order")) || nextOrder,
-      status: read(f, "status") as ModuleStatus,
-    });
-  });
+  const { pending, error, save } = useSaving(onSave);
+  const [blocked, setBlocked] = useState<string | null>(null);
 
   return (
     <Modal
@@ -89,11 +64,43 @@ export function ModuleModal({
         <ModalActions
           formId={formId}
           onCancel={onClose}
+          pending={pending}
           submitLabel={initial ? "Update Module" : "Add Module"}
         />
       }
     >
-      <form id={formId} onSubmit={submit} className="flex flex-col gap-4">
+      <form
+        id={formId}
+        onSubmit={(e) => {
+          e.preventDefault();
+          const f = new FormData(e.currentTarget);
+          const pass = read(f, "mcqPass");
+          const m: ModuleInput = {
+            title: read(f, "title"),
+            order: Number(read(f, "order")) || nextOrder,
+            status: read(f, "status") as ModuleStatus,
+            mcqPass: pass ? Number(pass) : undefined,
+            miniProjectRequired: read(f, "miniProject") === "Yes",
+          };
+          // API rule: a Published module must already have the content its settings require.
+          const missing = [
+            m.mcqPass && !initial?.questions.length && "an MCQ (it has a pass mark)",
+            m.miniProjectRequired && !initial?.miniProjects.length && "a mini project (one is required)",
+          ].filter(Boolean);
+          if (m.status === "Published" && missing.length) {
+            setBlocked(
+              `A module can only be published once it has ${missing.join(" and ")}. Save it as Draft, add ${
+                missing.length > 1 ? "them" : "it"
+              } to the module, then publish it.`,
+            );
+            return;
+          }
+          setBlocked(null);
+          void save(m);
+        }}
+        className="flex flex-col gap-4"
+      >
+        <FormError message={blocked ?? error} />
         <Field label="Module Name" required>
           {(id) => (
             <TextInput
@@ -112,6 +119,7 @@ export function ModuleModal({
               name="order"
               type="number"
               min={1}
+              max={nextOrder}
               required
               defaultValue={initial?.order ?? nextOrder}
             />
@@ -128,6 +136,32 @@ export function ModuleModal({
             />
           )}
         </Field>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="MCQ Pass Mark (%)" hint="Leave empty if this module has no test">
+            {(id) => (
+              <TextInput
+                id={id}
+                name="mcqPass"
+                type="number"
+                min={1}
+                max={100}
+                defaultValue={initial?.mcqPass ?? ""}
+                placeholder="70"
+              />
+            )}
+          </Field>
+          <Field label="Mini Project Required" required>
+            {(id) => (
+              <Select
+                id={id}
+                name="miniProject"
+                required
+                options={["Yes", "No"]}
+                defaultValue={initial ? (initial.miniProjectRequired ? "Yes" : "No") : "No"}
+              />
+            )}
+          </Field>
+        </div>
       </form>
     </Modal>
   );
@@ -135,17 +169,63 @@ export function ModuleModal({
 
 /* -------------------------------------------------------------------------- */
 
-export function LessonModal({ initial, onClose, onSave }: ModalBase<Lesson>) {
+export type LessonInput = {
+  title: string;
+  description: string;
+  /** Pasted script (WebVTT). */
+  script?: string;
+  scriptFile?: File;
+  video?: { file: File; durationSeconds?: number };
+};
+
+const MIN_VIDEO_SECONDS = 5;
+
+/** Video length in whole seconds, read in the browser (undefined if it can't play the format, e.g. some .mkv). */
+function videoDuration(file: File): Promise<number | undefined> {
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(file);
+    const video = document.createElement("video");
+    video.preload = "metadata";
+    const done = (seconds?: number) => {
+      URL.revokeObjectURL(url);
+      resolve(seconds);
+    };
+    video.onloadedmetadata = () => done(Number.isFinite(video.duration) ? Math.round(video.duration) : undefined);
+    video.onerror = () => done(undefined);
+    video.src = url;
+  });
+}
+
+/** TODO(backend): pasted scripts must be WebVTT until plain text stops returning 500. */
+const looksLikeWebVtt = (text: string) => /^﻿?WEBVTT/.test(text.trim());
+
+/** Seconds → "00:01:05.500" (WebVTT timestamp). */
+const vttTime = (s: number) => {
+  const ms = Math.round(s * 1000);
+  const pad = (n: number, w = 2) => String(n).padStart(w, "0");
+  return `${pad(Math.floor(ms / 3600000))}:${pad(Math.floor(ms / 60000) % 60)}:${pad(Math.floor(ms / 1000) % 60)}.${pad(ms % 1000, 3)}`;
+};
+
+/** A saved script written back out as WebVTT, so it can be read and edited in the paste box. */
+const toWebVtt = (lines: ScriptLine[]) =>
+  ["WEBVTT", ...lines.map((l) => `${vttTime(l.start)} --> ${vttTime(l.end)}\n${l.text}`)].join("\n\n");
+
+/** Grey note under an upload box saying what's already saved. */
+function Saved({ children }: { children: React.ReactNode }) {
+  return <p className="text-sm leading-5 text-gray-600">{children}</p>;
+}
+
+export function LessonModal({ initial, onClose, onSave }: ModalBase<Lesson, LessonInput>) {
   const formId = useId();
-  const [scriptMode, setScriptMode] = useState<"file" | "text">("file");
-  const submit = useSubmit((f) =>
-    onSave({
-      id: initial?.id ?? newId(),
-      title: read(f, "title"),
-      description: read(f, "description"),
-      duration: initial?.duration ?? "00:00",
-    }),
-  );
+  const videoId = useId();
+  const scriptId = useId();
+  const { pending, error, save } = useSaving(onSave);
+  const [scriptMode, setScriptMode] = useState<"file" | "text">(initial?.script === "file" ? "file" : "text");
+  const [video, setVideo] = useState<File | null>(null);
+  const [scriptFile, setScriptFile] = useState<File | null>(null);
+  const [blocked, setBlocked] = useState<string | null>(null);
+  // The saved script fills the paste box; it's only sent again if it was changed.
+  const savedScript = initial?.scriptLines?.length ? toWebVtt(initial.scriptLines) : "";
 
   return (
     <Modal
@@ -158,11 +238,42 @@ export function LessonModal({ initial, onClose, onSave }: ModalBase<Lesson>) {
         <ModalActions
           formId={formId}
           onCancel={onClose}
+          pending={pending}
           submitLabel={initial ? "Update Lesson" : "Add Lesson"}
         />
       }
     >
-      <form id={formId} onSubmit={submit} className="flex flex-col gap-4">
+      <form
+        id={formId}
+        onSubmit={async (e) => {
+          e.preventDefault();
+          const f = new FormData(e.currentTarget);
+          const script = scriptMode === "text" ? read(f, "script") : "";
+          if (script && !looksLikeWebVtt(script)) {
+            setBlocked(
+              "Paste the script in WebVTT caption format (it starts with WEBVTT, then timed lines). Plain text isn't accepted yet — or upload a .vtt file instead.",
+            );
+            return;
+          }
+          const durationSeconds = video ? await videoDuration(video) : undefined;
+          // API rule (staging 2026-10-19): videoDurationSeconds must be at least 5.
+          // Checked here so a too-short video isn't uploaded only to be refused.
+          if (durationSeconds !== undefined && durationSeconds < MIN_VIDEO_SECONDS) {
+            setBlocked(`The video must be at least ${MIN_VIDEO_SECONDS} seconds long.`);
+            return;
+          }
+          setBlocked(null);
+          void save({
+            title: read(f, "title"),
+            description: read(f, "description"),
+            script: script && script !== savedScript ? script : undefined,
+            scriptFile: scriptMode === "file" ? (scriptFile ?? undefined) : undefined,
+            video: video ? { file: video, durationSeconds } : undefined,
+          });
+        }}
+        className="flex flex-col gap-4"
+      >
+        <FormError message={blocked ?? error} />
         <Field label="Lesson Title" required>
           {(id) => (
             <TextInput
@@ -174,15 +285,20 @@ export function LessonModal({ initial, onClose, onSave }: ModalBase<Lesson>) {
             />
           )}
         </Field>
-        <Field label="Upload Video" required>
-          {(id) => (
-            <FileDrop
-              id={id}
-              accept="video/mp4,video/x-matroska,video/x-msvideo,.mkv,.avi"
-              hint="Only AVI, MKV and MP4 formats, up to 5MB"
-            />
+        <div className="flex flex-col gap-2">
+          <label htmlFor={videoId} className="text-sm leading-5 text-gray-900">
+            Upload Video
+          </label>
+          <FileDrop
+            id={videoId}
+            accept="video/mp4,video/x-matroska,video/x-msvideo,.mp4,.mkv,.avi"
+            hint={`MP4, MKV or AVI, at least ${MIN_VIDEO_SECONDS} seconds`}
+            onFile={setVideo}
+          />
+          {initial?.videoAssetId && !video && (
+            <Saved>This lesson has a video ({initial.duration}). Choose a file to replace it.</Saved>
           )}
-        </Field>
+        </div>
         <Field label="Description" required>
           {(id) => (
             <TextArea
@@ -222,22 +338,69 @@ export function LessonModal({ initial, onClose, onSave }: ModalBase<Lesson>) {
         </fieldset>
 
         {scriptMode === "file" ? (
-          <Field label="Upload Video Script">
+          <div className="flex flex-col gap-2">
+            <label htmlFor={scriptId} className="sr-only">
+              Script file
+            </label>
+            <FileDrop id={scriptId} accept=".vtt,.srt,text/vtt" hint="WebVTT (.vtt) or SubRip (.srt) caption file" onFile={setScriptFile} />
+          </div>
+        ) : (
+          <Field label="Paste Video Script" hint="WebVTT format: starts with WEBVTT, then timed lines.">
             {(id) => (
-              <input
+              <TextArea
                 id={id}
-                type="file"
-                accept=".pdf,.doc,.docx,.txt"
-                className="rounded-md border border-gray-300 p-5 text-sm text-slate-700 file:mr-4 file:rounded file:border-0 file:bg-primary-soft file:px-3 file:py-1.5 file:text-primary"
+                name="script"
+                rows={savedScript ? 10 : 5}
+                defaultValue={savedScript}
+                placeholder={"WEBVTT\n\n00:00:00.000 --> 00:00:05.000\nWelcome to this lesson."}
               />
             )}
           </Field>
-        ) : (
-          <Field label="Paste Video Script">
-            {(id) => <TextArea id={id} name="script" rows={5} placeholder="Type your message" />}
-          </Field>
         )}
+        {initial?.script && scriptMode === "file" && !scriptFile && (
+          <Saved>
+            This lesson has a {initial.script === "file" ? "script file" : "pasted script"}. Upload a file to replace it,
+            or choose Paste Text to see and edit it.
+          </Saved>
+        )}
+        {pending && video && <Saved>Uploading the video — keep this window open until it finishes.</Saved>}
       </form>
+    </Modal>
+  );
+}
+
+/** Read-only view of a lesson's script, line by line with its times. */
+export function ScriptModal({ lesson, onClose }: { lesson: Lesson; onClose: () => void }) {
+  const time = (s: number) => vttTime(s).replace(/^00:/, "").slice(0, -4);
+  return (
+    <Modal
+      open
+      size="md"
+      title={`Script: ${lesson.title}`}
+      titleClassName="text-gray-900"
+      onClose={onClose}
+      footer={
+        <div className="flex justify-end">
+          <button
+            type="button"
+            onClick={onClose}
+            className="h-11 rounded-lg border border-gray-300 px-6 text-sm leading-5 font-semibold text-gray-700 hover:bg-gray-50"
+          >
+            Close
+          </button>
+        </div>
+      }
+    >
+      <ol className="flex flex-col gap-3">
+        {lesson.scriptLines?.map((l, i) => (
+          <li key={i} className="flex gap-4 text-sm leading-5">
+            <span className="w-24 shrink-0 text-gray-500 tabular-nums">
+              {time(l.start)} – {time(l.end)}
+            </span>
+            <span className="text-gray-900">{l.text}</span>
+          </li>
+        ))}
+      </ol>
     </Modal>
   );
 }
@@ -251,49 +414,74 @@ const resourceTypes: Record<string, ResourceKind> = {
   "File/Attachment": "ATTACHMENT",
 };
 
-const formatSize = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+/** What PROGRAM_MODULE_RESOURCE_FILE accepts. */
+const resourceAccept: Record<Exclude<ResourceKind, "LINK">, { accept: string; hint: string }> = {
+  PDF: { accept: "application/pdf,.pdf", hint: "PDF" },
+  ATTACHMENT: { accept: ".pdf,.zip,.png,.jpg,.jpeg,.txt,.mp4", hint: "PDF, ZIP, PNG, JPG, TXT or MP4" },
+};
 
-export function ResourceModal({
-  initial,
-  title: heading = "Resource",
-  onClose,
-  onSave,
-}: ModalBase<Resource> & { title?: string }) {
+export type ResourceInput = Pick<Resource, "kind" | "title" | "url" | "note"> & { file?: File };
+
+export function ResourceModal({ initial, onClose, onSave }: ModalBase<Resource, ResourceInput>) {
   const formId = useId();
-  const initialType =
-    Object.entries(resourceTypes).find(([, kind]) => kind === initial?.kind)?.[0] ?? "";
+  const fileId = useId();
+  const { pending, error, save } = useSaving(onSave);
+  const initialType = Object.entries(resourceTypes).find(([, kind]) => kind === initial?.kind)?.[0] ?? "";
   const [type, setType] = useState(initialType);
-  const [file, setFile] = useState<File>();
-
-  const submit = useSubmit((f) => {
-    const kind = resourceTypes[type];
-    const url = read(f, "url");
-    onSave({
-      id: initial?.id ?? newId(),
-      kind,
-      title: kind === "LINK" ? url.replace(/^https?:\/\//, "") : (file?.name ?? initial?.title ?? "Untitled"),
-      url: kind === "LINK" ? url : undefined,
-      size: file ? formatSize(file.size) : initial?.size,
-      note: initial?.note,
-    });
-  });
+  const [file, setFile] = useState<File | null>(null);
+  const [blocked, setBlocked] = useState<string | null>(null);
+  const kind = resourceTypes[type] as ResourceKind | undefined;
+  // An existing upload can be kept when only the type label changes between PDF and File.
+  const hasSavedFile = Boolean(initial?.fileAssetId) && kind !== "LINK";
 
   return (
     <Modal
       open
       size="md"
-      title={`${initial ? "Edit" : "Add"} ${heading}`}
+      title={initial ? "Edit Resource" : "Add Resource"}
       titleClassName="text-gray-900"
       onClose={onClose}
       footer={
         <ModalActions
           formId={formId}
           onCancel={onClose}
-          submitLabel={`${initial ? "Update" : "Add"} ${heading}`}
+          pending={pending}
+          submitLabel={initial ? "Update Resource" : "Add Resource"}
         />
       }
     >
-      <form id={formId} onSubmit={submit} className="flex flex-col gap-4">
+      <form
+        id={formId}
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!kind) return;
+          if (kind === "LINK") {
+            const url = read(new FormData(e.currentTarget), "url");
+            if (!isWebUrl(url)) {
+              setBlocked("Enter a web address that starts with http:// or https://.");
+              return;
+            }
+            setBlocked(null);
+            void save({
+              kind,
+              // The design has no title field: a link is named after its address.
+              title: initial?.kind === "LINK" && initial.url === url ? initial.title : url.replace(/^https?:\/\//, ""),
+              url,
+              note: initial?.note,
+            });
+            return;
+          }
+          if (!file && !hasSavedFile) {
+            setBlocked("Choose a file to upload.");
+            return;
+          }
+          setBlocked(null);
+          // The design has no title field: a file is named after its file name.
+          void save({ kind, title: file?.name ?? initial?.title ?? "", note: initial?.note, file: file ?? undefined });
+        }}
+        className="flex flex-col gap-4"
+      >
+        <FormError message={blocked ?? error} />
         <Field label="Content Type" required>
           {(id) => (
             <Select
@@ -305,7 +493,7 @@ export function ResourceModal({
             />
           )}
         </Field>
-        {type === "URL/Link" ? (
+        {kind === "LINK" && (
           <Field label="URL/Link" required>
             {(id) => (
               <TextInput
@@ -318,19 +506,26 @@ export function ResourceModal({
               />
             )}
           </Field>
-        ) : (
-          type && (
-            <Field label="Upload File" required>
-              {(id) => (
-                <FileDrop
-                  id={id}
-                  accept={type === "PDF Document" ? "application/pdf" : undefined}
-                  hint={type === "PDF Document" ? "Only PDF files, up to 5MB" : "Any file type, up to 5MB"}
-                  onFile={setFile}
-                />
-              )}
-            </Field>
-          )
+        )}
+        {kind && kind !== "LINK" && (
+          <div className="flex flex-col gap-2">
+            <label htmlFor={fileId} className="text-sm leading-5 text-gray-900">
+              {kind === "PDF" ? "PDF Document" : "File"} *
+            </label>
+            <FileDrop
+              key={kind}
+              id={fileId}
+              accept={resourceAccept[kind].accept}
+              hint={resourceAccept[kind].hint}
+              onFile={setFile}
+            />
+            {hasSavedFile && !file && (
+              <Saved>
+                Current file: {initial?.title}
+                {initial?.size && ` (${initial.size})`}. Choose a file to replace it.
+              </Saved>
+            )}
+          </div>
         )}
       </form>
     </Modal>
@@ -343,19 +538,7 @@ const optionKeys: OptionKey[] = ["A", "B", "C", "D"];
 
 export function QuestionModal({ initial, onClose, onSave }: ModalBase<Question>) {
   const formId = useId();
-  const submit = useSubmit((f) =>
-    onSave({
-      id: initial?.id ?? newId(),
-      question: read(f, "question"),
-      options: Object.fromEntries(optionKeys.map((k) => [k, read(f, `option${k}`)])) as Record<
-        OptionKey,
-        string
-      >,
-      answer: read(f, "answer") as OptionKey,
-      points: Number(read(f, "points")),
-      duration: Number(read(f, "duration")),
-    }),
-  );
+  const { pending, error, save } = useSaving(onSave);
 
   return (
     <Modal
@@ -368,11 +551,31 @@ export function QuestionModal({ initial, onClose, onSave }: ModalBase<Question>)
         <ModalActions
           formId={formId}
           onCancel={onClose}
+          pending={pending}
           submitLabel={initial ? "Update Question" : "Add Question"}
         />
       }
     >
-      <form id={formId} onSubmit={submit} className="flex flex-col gap-4">
+      <form
+        id={formId}
+        onSubmit={(e) => {
+          e.preventDefault();
+          const f = new FormData(e.currentTarget);
+          void save({
+            id: initial?.id ?? "",
+            question: read(f, "question"),
+            options: Object.fromEntries(optionKeys.map((k) => [k, read(f, `option${k}`)])) as Record<
+              OptionKey,
+              string
+            >,
+            answer: read(f, "answer") as OptionKey,
+            points: Number(read(f, "points")),
+            duration: Number(read(f, "duration")),
+          });
+        }}
+        className="flex flex-col gap-4"
+      >
+        <FormError message={error} />
         <Field label="Question" required>
           {(id) => (
             <TextArea
@@ -401,13 +604,7 @@ export function QuestionModal({ initial, onClose, onSave }: ModalBase<Question>)
         </div>
         <Field label="Correct Answer" required>
           {(id) => (
-            <Select
-              id={id}
-              name="answer"
-              required
-              options={optionKeys}
-              defaultValue={initial?.answer ?? ""}
-            />
+            <Select id={id} name="answer" required options={optionKeys} defaultValue={initial?.answer ?? ""} />
           )}
         </Field>
         <Field label="Points" required>
@@ -452,82 +649,24 @@ export function RubricSummary({ total }: { total: number }) {
 
 type CriterionDraft = { name: string; description: string; weight: string; maxScore: string };
 
-const toDraft = (c?: RubricCriterion): CriterionDraft => ({
-  name: c?.name ?? "",
-  description: c?.description ?? "",
-  weight: c ? String(c.weight) : "",
-  maxScore: c ? String(c.maxScore) : "100",
-});
-
-const fromDraft = (d: CriterionDraft, id = newId()): RubricCriterion => ({
-  id,
-  name: d.name.trim(),
-  description: d.description.trim(),
-  weight: Number(d.weight) || 0,
-  maxScore: Number(d.maxScore) || 0,
-});
-
-/** Name / description / weight / max score inputs for one criterion. */
-function CriterionFields({
-  value,
-  onChange,
-}: {
-  value: CriterionDraft;
-  onChange: (value: CriterionDraft) => void;
-}) {
-  const set = (key: keyof CriterionDraft) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
-    onChange({ ...value, [key]: e.target.value });
-
-  return (
-    <div className="flex flex-col gap-4">
-      <Field label="Criterion Name" required>
-        {(id) => (
-          <TextInput id={id} required value={value.name} onChange={set("name")} placeholder="e.g., Code Quality" />
-        )}
-      </Field>
-      <Field label="Description">
-        {(id) => (
-          <TextArea
-            id={id}
-            value={value.description}
-            onChange={set("description")}
-            placeholder="Describe what this criterion evaluates..."
-          />
-        )}
-      </Field>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Weight (%)" required hint="Share of the total grade">
-          {(id) => (
-            <TextInput
-              id={id}
-              type="number"
-              min={0}
-              max={100}
-              required
-              value={value.weight}
-              onChange={set("weight")}
-              placeholder="25"
-            />
-          )}
-        </Field>
-        <Field label="Maximum Score" required hint="Maximum points possible">
-          {(id) => (
-            <TextInput id={id} type="number" min={1} required value={value.maxScore} onChange={set("maxScore")} />
-          )}
-        </Field>
-      </div>
-    </div>
-  );
-}
+export type CriterionInput = Omit<RubricCriterion, "id">;
 
 export function CriterionModal({
   initial,
   otherWeight,
   onClose,
   onSave,
-}: ModalBase<RubricCriterion> & { otherWeight: number }) {
+}: ModalBase<RubricCriterion, CriterionInput> & { otherWeight: number }) {
   const formId = useId();
-  const [draft, setDraft] = useState(() => toDraft(initial));
+  const { pending, error, save } = useSaving(onSave);
+  const [draft, setDraft] = useState<CriterionDraft>(() => ({
+    name: initial?.name ?? "",
+    description: initial?.description ?? "",
+    weight: initial ? String(initial.weight) : "",
+    maxScore: initial ? String(initial.maxScore) : "100",
+  }));
+  const set = (key: keyof CriterionDraft) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
+    setDraft({ ...draft, [key]: e.target.value });
 
   return (
     <Modal
@@ -540,6 +679,7 @@ export function CriterionModal({
         <ModalActions
           formId={formId}
           onCancel={onClose}
+          pending={pending}
           submitLabel={initial ? "Update Criterion" : "Add Criterion"}
         />
       }
@@ -548,12 +688,53 @@ export function CriterionModal({
         id={formId}
         onSubmit={(e) => {
           e.preventDefault();
-          onSave(fromDraft(draft, initial?.id));
+          void save({
+            name: draft.name.trim(),
+            description: draft.description.trim(),
+            weight: Number(draft.weight) || 0,
+            maxScore: Number(draft.maxScore) || 0,
+          });
         }}
         className="flex flex-col gap-4"
       >
+        <FormError message={error} />
         <RubricSummary total={otherWeight + (Number(draft.weight) || 0)} />
-        <CriterionFields value={draft} onChange={setDraft} />
+        <Field label="Criterion Name" required>
+          {(id) => (
+            <TextInput id={id} required value={draft.name} onChange={set("name")} placeholder="e.g., Code Quality" />
+          )}
+        </Field>
+        <Field label="Description">
+          {(id) => (
+            <TextArea
+              id={id}
+              value={draft.description}
+              onChange={set("description")}
+              placeholder="Describe what this criterion evaluates..."
+            />
+          )}
+        </Field>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Weight (%)" required hint="Share of the total grade">
+            {(id) => (
+              <TextInput
+                id={id}
+                type="number"
+                min={1}
+                max={100}
+                required
+                value={draft.weight}
+                onChange={set("weight")}
+                placeholder="25"
+              />
+            )}
+          </Field>
+          <Field label="Maximum Score" required hint="Maximum points possible">
+            {(id) => (
+              <TextInput id={id} type="number" min={1} required value={draft.maxScore} onChange={set("maxScore")} />
+            )}
+          </Field>
+        </div>
       </form>
     </Modal>
   );
@@ -561,42 +742,12 @@ export function CriterionModal({
 
 /* -------------------------------------------------------------------------- */
 
-type MiniStep = "details" | "rubric";
+export type MiniProjectInput = Omit<MiniProject, "id">;
 
-const miniSteps: TabItem<MiniStep>[] = [
-  { id: "details", label: "Project Details" },
-  { id: "rubric", label: "Grading Rubrics" },
-];
-
-export function MiniProjectModal({ initial, onClose, onSave }: ModalBase<MiniProject>) {
+/** Graded with the program's Mini Project rubric (its own tab) — no rubric step here. */
+export function MiniProjectModal({ initial, onClose, onSave }: ModalBase<MiniProject, MiniProjectInput>) {
   const formId = useId();
-  const [step, setStep] = useState<MiniStep>("details");
-  const [details, setDetails] = useState({
-    title: initial?.title ?? "",
-    description: initial?.description ?? "",
-    totalScore: String(initial?.totalScore ?? 100),
-    passPercentage: String(initial?.passPercentage ?? 70),
-  });
-  const [criteria, setCriteria] = useState<CriterionDraft[]>(() =>
-    initial?.rubric.length ? initial.rubric.map(toDraft) : [toDraft()],
-  );
-
-  const total = criteria.reduce((sum, c) => sum + (Number(c.weight) || 0), 0);
-  const set = (key: keyof typeof details) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
-    setDetails({ ...details, [key]: e.target.value });
-
-  const submit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (step === "details") return setStep("rubric");
-    onSave({
-      id: initial?.id ?? newId(),
-      title: details.title.trim(),
-      description: details.description.trim(),
-      totalScore: Number(details.totalScore),
-      passPercentage: Number(details.passPercentage),
-      rubric: criteria.map((c, i) => fromDraft(c, initial?.rubric[i]?.id)),
-    });
-  };
+  const { pending, error, save } = useSaving(onSave);
 
   return (
     <Modal
@@ -606,111 +757,81 @@ export function MiniProjectModal({ initial, onClose, onSave }: ModalBase<MiniPro
       titleClassName="text-gray-900"
       onClose={onClose}
       footer={
-        step === "details" ? (
-          <ModalActions formId={formId} onCancel={onClose} submitLabel="Save & Proceed" />
-        ) : (
-          <ModalActions
-            formId={formId}
-            cancelLabel="Previous"
-            onCancel={() => setStep("details")}
-            submitLabel="Save Mini Project"
-          />
-        )
+        <ModalActions
+          formId={formId}
+          onCancel={onClose}
+          pending={pending}
+          submitLabel={initial ? "Update Mini Project" : "Save Mini Project"}
+        />
       }
     >
-      <Tabs
-        idBase="mini-project"
-        label="Mini project steps"
-        tabs={miniSteps}
-        value={step}
-        onChange={setStep}
-        className="-mx-6 -mt-6"
-      />
-      <form id={formId} onSubmit={submit}>
-        {step === "details" ? (
-          <TabPanel idBase="mini-project" id="details" className="flex flex-col gap-4">
-            <Field label="Project Title" required>
-              {(id) => (
-                <TextInput
-                  id={id}
-                  required
-                  value={details.title}
-                  onChange={set("title")}
-                  placeholder="e.g., Build a Landing Page"
-                />
-              )}
-            </Field>
-            <Field label="Description" required>
-              {(id) => (
-                <TextArea
-                  id={id}
-                  required
-                  value={details.description}
-                  onChange={set("description")}
-                  placeholder="Describe the project requirements and objectives"
-                />
-              )}
-            </Field>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Total Score" required>
-                {(id) => (
-                  <TextInput
-                    id={id}
-                    type="number"
-                    min={1}
-                    required
-                    value={details.totalScore}
-                    onChange={set("totalScore")}
-                  />
-                )}
-              </Field>
-              <Field label="Pass Percentage" required>
-                {(id) => (
-                  <TextInput
-                    id={id}
-                    type="number"
-                    min={0}
-                    max={100}
-                    required
-                    value={details.passPercentage}
-                    onChange={set("passPercentage")}
-                  />
-                )}
-              </Field>
-            </div>
-          </TabPanel>
-        ) : (
-          <TabPanel idBase="mini-project" id="rubric" className="flex flex-col gap-5">
-            <RubricSummary total={total} />
-            {criteria.map((c, i) => (
-              <div key={i} className={cn("flex flex-col gap-3", i > 0 && "border-t border-gray-200 pt-5")}>
-                {criteria.length > 1 && (
-                  <div className="flex items-center justify-between">
-                    <p className="text-sm leading-5 font-semibold text-gray-900">Criterion {i + 1}</p>
-                    <button
-                      type="button"
-                      onClick={() => setCriteria(criteria.filter((_, j) => j !== i))}
-                      className="text-sm leading-5 text-danger hover:underline"
-                    >
-                      Remove
-                    </button>
-                  </div>
-                )}
-                <CriterionFields
-                  value={c}
-                  onChange={(v) => setCriteria(criteria.map((x, j) => (j === i ? v : x)))}
-                />
-              </div>
-            ))}
-            <button
-              type="button"
-              onClick={() => setCriteria([...criteria, toDraft()])}
-              className="flex h-[30px] items-center justify-center rounded-lg border border-primary text-sm leading-5 text-slate-900 hover:bg-primary-soft"
-            >
-              + Add More
-            </button>
-          </TabPanel>
-        )}
+      <form
+        id={formId}
+        onSubmit={(e) => {
+          e.preventDefault();
+          const f = new FormData(e.currentTarget);
+          void save({
+            title: read(f, "title"),
+            description: read(f, "description"),
+            totalScore: Number(read(f, "totalScore")),
+            passPercentage: Number(read(f, "passPercentage")),
+          });
+        }}
+        className="flex flex-col gap-4"
+      >
+        <FormError message={error} />
+        <Field label="Project Title" required>
+          {(id) => (
+            <TextInput
+              id={id}
+              name="title"
+              required
+              defaultValue={initial?.title}
+              placeholder="e.g., Build a Landing Page"
+            />
+          )}
+        </Field>
+        <Field label="Description" required>
+          {(id) => (
+            <TextArea
+              id={id}
+              name="description"
+              required
+              defaultValue={initial?.description}
+              placeholder="Describe the project requirements and objectives"
+            />
+          )}
+        </Field>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Total Score" required>
+            {(id) => (
+              <TextInput
+                id={id}
+                name="totalScore"
+                type="number"
+                min={1}
+                required
+                defaultValue={initial?.totalScore ?? 100}
+              />
+            )}
+          </Field>
+          <Field label="Pass Percentage" required>
+            {(id) => (
+              <TextInput
+                id={id}
+                name="passPercentage"
+                type="number"
+                min={1}
+                max={100}
+                required
+                defaultValue={initial?.passPercentage ?? 70}
+              />
+            )}
+          </Field>
+        </div>
+        <p className="text-xs leading-4 text-gray-500">
+          Graded with this program&apos;s Mini Project rubric (see the &quot;Mini Project Grading Rubrics&quot; tab).
+        </p>
       </form>
     </Modal>
   );
@@ -718,23 +839,12 @@ export function MiniProjectModal({ initial, onClose, onSave }: ModalBase<MiniPro
 
 /* -------------------------------------------------------------------------- */
 
-export function SchoolModal({ initial, onClose, onSave }: ModalBase<School>) {
+export type SchoolInput = Pick<School, "type" | "name" | "description" | "status">;
+
+export function SchoolModal({ initial, onClose, onSave }: ModalBase<School, SchoolInput>) {
   const formId = useId();
+  const { pending, error, save } = useSaving(onSave);
   const [status, setStatus] = useState<SchoolStatus>(initial?.status ?? "Active");
-  const submit = useSubmit((f) =>
-    onSave({
-      ...(initial ?? {
-        id: newId(),
-        programs: 0,
-        students: 0,
-        created: new Date().toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }),
-      }),
-      type: read(f, "type") as SchoolType,
-      name: read(f, "name"),
-      description: read(f, "description"),
-      status,
-    }),
-  );
 
   return (
     <Modal
@@ -760,14 +870,29 @@ export function SchoolModal({ initial, onClose, onSave }: ModalBase<School>) {
           <button
             type="submit"
             form={formId}
-            className="h-11 rounded-lg bg-primary px-6 text-sm leading-5 font-medium text-white hover:bg-primary/90"
+            disabled={pending}
+            className="h-11 rounded-lg bg-primary px-6 text-sm leading-5 font-medium text-white hover:bg-primary/90 disabled:cursor-wait disabled:opacity-70"
           >
-            {initial ? "Save Changes" : "Create School"}
+            {pending ? "Saving…" : initial ? "Save Changes" : "Create School"}
           </button>
         </div>
       }
     >
-      <form id={formId} onSubmit={submit} className="flex flex-col gap-4">
+      <form
+        id={formId}
+        onSubmit={(e) => {
+          e.preventDefault();
+          const f = new FormData(e.currentTarget);
+          void save({
+            type: read(f, "type") as SchoolType,
+            name: read(f, "name"),
+            description: read(f, "description"),
+            status,
+          });
+        }}
+        className="flex flex-col gap-4"
+      >
+        <FormError message={error} />
         <Field label="Type">
           {(id) => (
             <Select
@@ -838,8 +963,11 @@ export function ConfirmDeleteModal({
 }: {
   name: string;
   onClose: () => void;
-  onConfirm: () => void;
+  /** May be async; a rejection keeps the dialog open with the error. */
+  onConfirm: () => unknown;
 }) {
+  const { pending, error, save } = useSaving(onConfirm);
+
   return (
     <Modal
       open
@@ -858,17 +986,21 @@ export function ConfirmDeleteModal({
           </button>
           <button
             type="button"
-            onClick={onConfirm}
-            className="h-11 rounded-lg bg-danger px-6 text-sm leading-5 font-semibold text-white hover:bg-danger/90"
+            disabled={pending}
+            onClick={() => void save(undefined)}
+            className="h-11 rounded-lg bg-danger px-6 text-sm leading-5 font-semibold text-white hover:bg-danger/90 disabled:cursor-wait disabled:opacity-70"
           >
-            Delete
+            {pending ? "Deleting…" : "Delete"}
           </button>
         </div>
       }
     >
-      <p className="text-sm leading-5 text-slate-700">
-        <strong className="text-gray-900">{name}</strong> will be removed. This can&apos;t be undone.
-      </p>
+      <div className="flex flex-col gap-3">
+        <FormError message={error} />
+        <p className="text-sm leading-5 text-slate-700">
+          <strong className="text-gray-900">{name}</strong> will be removed. This can&apos;t be undone.
+        </p>
+      </div>
     </Modal>
   );
 }

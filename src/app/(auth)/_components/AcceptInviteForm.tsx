@@ -1,111 +1,84 @@
 "use client";
 
-import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useState } from "react";
-import { api, ApiError } from "@/lib/api";
+import { useState } from "react";
+import { ApiError } from "@/lib/api";
+import { acceptInvitation } from "@/lib/auth";
 import { PasswordField } from "./ResetPasswordForm";
 import SuccessModal from "./SuccessModal";
 import styles from "./ResetPasswordForm.module.css";
+import { useHydrated } from "./useHydrated";
 
-/**
- * GET /admin-portal/invitations/preview?token= (no auth). `state` is "ready"
- * with the invitation's details, or expired / unavailable / invalid.
- */
-type Preview = {
-  state: "ready" | "expired" | "unavailable" | "invalid" | string;
-  email?: string;
-  fullName?: string | null;
-};
+const RESEND_HINT = "Ask the admin who invited you to resend the invitation.";
 
-const ended: Record<string, string> = {
-  expired: "This invitation has expired. Ask the admin who invited you to resend it.",
-  unavailable: "This invitation has already been used or was revoked. If you've already set your password, sign in.",
-  invalid: "This invitation link isn't valid. Open the link from your email again, or ask for a new invitation.",
-};
-
-function Shell({ title, desc, children }: { title: string; desc: React.ReactNode; children?: React.ReactNode }) {
-  return (
-    <div className={styles.inner}>
-      <header className={styles.header}>
-        <h1 className={styles.title}>{title}</h1>
-        <p className={styles.desc}>{desc}</p>
-      </header>
-      {children}
-    </div>
-  );
+function acceptErrorMessage(err: unknown) {
+  if (!(err instanceof ApiError)) return "Something went wrong. Please try again.";
+  if (err.status === 0) return err.message;
+  if (err.status === 429) return "Too many attempts. Wait a minute and try again.";
+  if (err.status >= 500) return "Something went wrong on our side. Try again.";
+  // Staging, 2026-10-22: an unknown, used or expired token is 404 "Invalid or
+  // expired invitation"; a cut-off link fails validation (tokens are 32+ characters).
+  if (err.status === 404) return `This invitation is invalid or has expired. ${RESEND_HINT}`;
+  if (err.status === 400 && /token/i.test(err.message)) {
+    return "This invitation link is incomplete. Open the link from your email again, or copy all of it.";
+  }
+  // 400s about the password carry the backend's own wording.
+  return err.status === 400 ? err.message : `${err.message} ${RESEND_HINT}`;
 }
 
-const signInLink = (
-  <Link href="/sign-in" className="self-center py-2 text-sm leading-5 text-[#0b1026] hover:underline">
-    Go to sign in
-  </Link>
-);
-
 /**
- * The invited admin sets a password here. Accepting creates the account with
- * the privileges chosen when they were invited (POST /admin-portal/invitations/accept).
+ * The page the invite email links to: /accept-invite?token=… An invited admin
+ * chooses a password (POST /admin-portal/invitations/accept), then signs in.
+ * No Figma frame — it follows the reset-password screen.
  */
 export default function AcceptInviteForm() {
   const token = useSearchParams().get("token");
-  const [preview, setPreview] = useState<Preview | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [success, setSuccess] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [success, setSuccess] = useState(false);
+  const hydrated = useHydrated();
 
-  useEffect(() => {
-    if (!token) return;
-    let live = true;
-    api<Preview>("/admin-portal/invitations/preview", { query: { token }, auth: false })
-      .then((p) => live && setPreview(p))
-      .catch((err) => live && setLoadError(err instanceof ApiError && err.status === 0 ? err.message : "Couldn't check this invitation. Try again."));
-    return () => {
-      live = false;
-    };
-  }, [token]);
-
-  if (!token) return <Shell title="Accept Invitation" desc={ended.invalid}>{signInLink}</Shell>;
-  if (loadError) return <Shell title="Accept Invitation" desc={loadError} />;
-  if (!preview) return <Shell title="Accept Invitation" desc="Checking your invitation…" />;
-  if (preview.state !== "ready") {
-    return <Shell title="Accept Invitation" desc={ended[preview.state] ?? ended.invalid}>{signInLink}</Shell>;
+  if (!token) {
+    return (
+      <div className={styles.inner}>
+        <header className={styles.header}>
+          <h1 className={styles.title}>Accept Invitation</h1>
+          <p className={styles.desc}>
+            This invitation link is incomplete. Open the link from your email again. {RESEND_HINT}
+          </p>
+        </header>
+      </div>
+    );
   }
 
-  const who = preview.fullName ? `${preview.fullName}, you've` : "You've";
   return (
-    <Shell
-      title="Accept Invitation"
-      desc={
-        <>
-          {who} been invited to the TalentCona admin portal{preview.email ? <> as <strong>{preview.email}</strong></> : null}.
-          Choose a password to activate your account.
-        </>
-      }
-    >
+    <div className={styles.inner}>
+      <header className={styles.header}>
+        <h1 className={styles.title}>Accept Invitation</h1>
+        <p className={styles.desc}>Choose a password to set up your TalentCona admin account.</p>
+      </header>
+
       <form
+        method="post"
         className={styles.form}
         noValidate
         onSubmit={async (e) => {
           e.preventDefault();
           const form = e.currentTarget;
           const confirm = form.elements.namedItem("confirmPassword") as HTMLInputElement;
-          const password = (form.elements.namedItem("newPassword") as HTMLInputElement).value;
+          const passwordInput = form.elements.namedItem("newPassword") as HTMLInputElement;
+          const password = passwordInput.value;
+          // minLength alone misses pasted or autofilled values; the backend minimum is 8.
+          passwordInput.setCustomValidity(password.length < 8 ? "Use at least 8 characters." : "");
           confirm.setCustomValidity(confirm.value && confirm.value !== password ? "Passwords do not match." : "");
           if (!form.reportValidity()) return;
           setError(null);
           setSubmitting(true);
           try {
-            await api("/admin-portal/invitations/accept", { method: "POST", body: { token, password }, auth: false });
+            await acceptInvitation(token, password);
             setSuccess(true);
           } catch (err) {
-            setError(
-              err instanceof ApiError && err.status > 0 && err.status < 500
-                ? err.message
-                : err instanceof ApiError && err.status === 0
-                  ? err.message
-                  : "Something went wrong on our side. Try again.",
-            );
+            setError(acceptErrorMessage(err));
             setSubmitting(false);
           }
         }}
@@ -121,18 +94,18 @@ export default function AcceptInviteForm() {
           </p>
         )}
 
-        <button type="submit" className={styles.primary} disabled={submitting}>
-          {submitting ? "Activating…" : "Activate Account"}
+        <button type="submit" className={styles.primary} disabled={!hydrated || submitting}>
+          {submitting ? "Setting up…" : "Create Account"}
         </button>
       </form>
 
       <SuccessModal
         open={success}
-        title="Welcome aboard!"
-        message="Your admin account is ready. Sign in to continue."
+        title="Welcome to TalentCona!"
+        message="Your admin account is ready"
         actionLabel="Sign In"
         actionHref="/sign-in"
       />
-    </Shell>
+    </div>
   );
 }

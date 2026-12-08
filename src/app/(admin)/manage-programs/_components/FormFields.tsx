@@ -1,7 +1,8 @@
 "use client";
 
 import { useId, useRef, useState } from "react";
-import { ChevronDown, CloudUpload, ImageIcon, Plus, Trash2 } from "lucide-react";
+import { ChevronDown, CloudUpload, Plus, Trash2 } from "lucide-react";
+import { describeError } from "@/components/ui/States";
 import { cn } from "@/lib/cn";
 
 /** Input, textarea and select share the Figma "input" frame: gray-300 border, 8px radius. */
@@ -42,7 +43,8 @@ export function TextArea({ className, ...props }: React.TextareaHTMLAttributes<H
 }
 
 type SelectProps = React.SelectHTMLAttributes<HTMLSelectElement> & {
-  options: string[];
+  /** Plain strings, or value/label pairs when the value is an id. */
+  options: Array<string | { value: string; label: string }>;
   placeholder?: string;
 };
 
@@ -51,9 +53,15 @@ export function Select({ options, placeholder = "Select…", className, ...props
     <div className="relative">
       <select className={cn(control, "h-[41px] appearance-none pr-10", className)} {...props}>
         <option value="">{placeholder}</option>
-        {options.map((o) => (
-          <option key={o}>{o}</option>
-        ))}
+        {options.map((o) =>
+          typeof o === "string" ? (
+            <option key={o}>{o}</option>
+          ) : (
+            <option key={o.value} value={o.value}>
+              {o.label}
+            </option>
+          ),
+        )}
       </select>
       <ChevronDown
         aria-hidden
@@ -125,28 +133,6 @@ export function FileDrop({
   );
 }
 
-/** Wide cover-image picker from the "Create New Program" basic details step. */
-export function ImageDrop({ id }: { id: string }) {
-  const [name, setName] = useState<string>();
-  return (
-    <label
-      htmlFor={id}
-      className="flex cursor-pointer flex-col items-center gap-2 rounded-2xl border-2 border-dashed border-gray-300 bg-white px-6 py-10 text-center text-slate-700 hover:bg-gray-50"
-    >
-      <ImageIcon aria-hidden className="size-10" />
-      <span className="text-base leading-6 font-medium">{name ?? "Click to upload cover image"}</span>
-      <span className="text-sm leading-5 font-medium">PNG, JPG up to 10MB</span>
-      <input
-        id={id}
-        type="file"
-        accept="image/png,image/jpeg"
-        className="sr-only"
-        onChange={(e) => setName(e.target.files?.[0]?.name)}
-      />
-    </label>
-  );
-}
-
 /** Editable bullet list with "Add More" (What You'll Get / Learn, Expected Outcomes). */
 export function ListEditor({
   label,
@@ -198,11 +184,14 @@ export function ModalActions({
   onCancel,
   cancelLabel = "Cancel",
   formId,
+  pending,
 }: {
   submitLabel: string;
   onCancel: () => void;
   cancelLabel?: string;
   formId: string;
+  /** Saving: disables the submit button and shows "Saving…". */
+  pending?: boolean;
 }) {
   return (
     <div className="flex justify-end gap-3">
@@ -216,12 +205,44 @@ export function ModalActions({
       <button
         type="submit"
         form={formId}
-        className="h-11 rounded-lg bg-accent px-6 text-sm leading-5 font-semibold text-white hover:bg-accent/90"
+        disabled={pending}
+        className="h-11 rounded-lg bg-accent px-6 text-sm leading-5 font-semibold text-white hover:bg-accent/90 disabled:cursor-wait disabled:opacity-70"
       >
-        {submitLabel}
+        {pending ? "Saving…" : submitLabel}
       </button>
     </div>
   );
+}
+
+/** A save that failed, shown inside the form that caused it. */
+export function FormError({ message }: { message: string | null }) {
+  if (!message) return null;
+  return (
+    <p role="alert" className="rounded-lg bg-red-50 px-4 py-3 text-sm leading-5 text-danger">
+      {message}
+    </p>
+  );
+}
+
+/**
+ * Wraps a modal's save so it can fail without closing: the parent's onSave
+ * calls the API and closes the modal on success; on failure the modal stays
+ * open with the error and the admin's input intact.
+ */
+export function useSaving<T>(onSave: (value: T) => unknown) {
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const save = async (value: T) => {
+    setPending(true);
+    setError(null);
+    try {
+      await onSave(value);
+    } catch (err) {
+      setError(describeError(err).message);
+      setPending(false);
+    }
+  };
+  return { pending, error, save };
 }
 
 /** Small square icon button (edit / delete / preview) used across module rows. */
@@ -230,14 +251,12 @@ export function IconButton({
   tone = "blue",
   size = "sm",
   onClick,
-  disabled,
   children,
 }: {
   label: string;
   tone?: "blue" | "red" | "green" | "primary";
   size?: "sm" | "md";
   onClick?: () => void;
-  disabled?: boolean;
   children: React.ReactNode;
 }) {
   const tones = {
@@ -252,9 +271,8 @@ export function IconButton({
       aria-label={label}
       title={label}
       onClick={onClick}
-      disabled={disabled}
       className={cn(
-        "grid shrink-0 place-items-center disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent",
+        "grid shrink-0 place-items-center",
         size === "sm" ? "size-[26px] rounded" : "size-8 rounded-lg",
         tones[tone],
       )}
