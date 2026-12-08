@@ -1,5 +1,6 @@
 "use client";
 
+import { BackLink } from "@/components/ui/PageHeader";
 import Link from "next/link";
 import StudentHero from "./StudentHero";
 import PageState from "../shared/PageState";
@@ -46,9 +47,7 @@ export default function StudentProfile({ studentId }: { studentId: string }) {
   return (
     <div className={styles.page}>
       <div className={styles.backRow}>
-        <Link href="/user-management" className={styles.back}>
-          ← Back
-        </Link>
+        <BackLink href="/user-management" />
       </div>
 
       <StudentHero student={student} />

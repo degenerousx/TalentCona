@@ -14,8 +14,8 @@
   /* 169px tall in the design; the padding absorbs the 0.89px border. */
   height: 169px;
   padding: 24.11px;
-  background: #ffffff;
-  border: 0.89px solid #e5e7eb;
+  background: var(--color-white);
+  border: 0.89px solid var(--color-gray-200);
   border-radius: 8px;
 }
 
@@ -33,7 +33,7 @@
   font-size: 16px;
   font-weight: 700;
   line-height: 24px;
-  color: #ffffff;
+  color: var(--color-white);
 }
 
 .name {
@@ -43,7 +43,7 @@
   font-size: 18px;
   font-weight: 700;
   line-height: 27px;
-  color: #101828;
+  color: var(--color-gray-900);
   text-overflow: ellipsis;
   white-space: nowrap;
   transform: translateY(-2.11px);
@@ -53,7 +53,7 @@
   margin: 0;
   font-size: 14px;
   line-height: 20px;
-  color: #4a5565;
+  color: var(--color-gray-600);
 }
 
 .empty {
@@ -62,7 +62,7 @@
   font-size: 14px;
   line-height: 20px;
   text-align: center;
-  color: #6a7282;
+  color: var(--color-gray-500);
 }
 
 @media (max-width: 599px) {

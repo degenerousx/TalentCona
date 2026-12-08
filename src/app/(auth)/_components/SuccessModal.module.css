@@ -25,7 +25,7 @@
   flex-direction: column;
   align-items: center;
   gap: 20px;
-  background: #ffffff;
+  background: var(--color-white);
   border-radius: 16px;
   box-shadow: 0 20px 13px rgba(0, 0, 0, 0.03), 0 8px 5px rgba(0, 0, 0, 0.08);
 }
@@ -37,8 +37,8 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background: #00c853;
-  border: 7px solid #b9f6ca;
+  background: var(--color-success);
+  border: 7px solid var(--color-green-200);
   border-radius: 999px;
 }
 
@@ -56,7 +56,7 @@
   margin: 0;
   font-size: 16px;
   line-height: 20px;
-  color: #333333;
+  color: var(--color-ink);
 }
 
 .action {
@@ -70,13 +70,13 @@
   font-weight: 600;
   font-size: 14px;
   line-height: 20px;
-  color: #ffffff;
+  color: var(--color-white);
   text-decoration: none;
   transition: background 0.15s;
 }
 
 .action:hover {
-  background: #27227a;
+  background: color-mix(in oklab, var(--color-primary) 90%, transparent);
 }
 
 @media (max-width: 899px) {

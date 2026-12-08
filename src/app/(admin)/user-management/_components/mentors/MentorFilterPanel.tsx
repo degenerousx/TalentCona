@@ -1,32 +1,15 @@
 "use client";
 
 import { useCallback, useState } from "react";
-import { FilterDrawer, MultiSelect, RangeField, TextField, type FilterOption } from "../shared/FilterPanel";
+import { FilterDrawer, MultiSelect, RangeField, TextField } from "../shared/FilterPanel";
 import {
-  CAPACITY_OPTIONS,
+  CAPACITIES,
   EMPTY_ASSIGNED_FILTERS,
   EMPTY_CANDIDATE_FILTERS,
   RATING_OPTIONS,
-  APPLICATION_STATUS_OPTIONS,
   type AssignedFilters,
   type CandidateFilters,
-} from "../filters";
-
-/** Common expertise areas from the mentor application (the API filters by their slug). */
-const EXPERTISE_SUGGESTIONS = [
-  "Frontend Development",
-  "Backend Development",
-  "Full Stack Development",
-  "Mobile Development",
-  "UI/UX Design",
-  "Data Science",
-  "DevOps",
-  "System Architecture",
-  "API Development",
-  "Code Review",
-  "Agile/Scrum",
-  "Game Development",
-];
+} from "../data/mentorFilters";
 
 /** Keeps one dropdown open at a time within a drawer. */
 function useOpenList<K extends string>() {
@@ -39,20 +22,19 @@ function useOpenList<K extends string>() {
 /** Pending Reviews (system rating only) and Unassigned Mentors (plus admin rating). */
 export function CandidateFilterPanel({
   initial,
+  expertise,
   withAdminRating,
-  withStatuses = false,
   onApply,
   onClose,
 }: {
   initial: CandidateFilters;
+  expertise: string[];
   withAdminRating: boolean;
-  /** Applications by Status: adds the Application Status filter (several can be picked). */
-  withStatuses?: boolean;
   onApply: (f: CandidateFilters) => void;
   onClose: () => void;
 }) {
   const [draft, setDraft] = useState(initial);
-  const { openList, closeList, toggle } = useOpenList<"system" | "admin" | "status">();
+  const { openList, closeList, toggle } = useOpenList<"system" | "admin">();
   const set = <K extends keyof CandidateFilters>(key: K, value: CandidateFilters[K]) => setDraft((d) => ({ ...d, [key]: value }));
 
   return (
@@ -64,18 +46,7 @@ export function CandidateFilterPanel({
       onReset={() => setDraft(EMPTY_CANDIDATE_FILTERS)}
       onApply={() => onApply(draft)}
     >
-      {withStatuses && (
-        <MultiSelect
-          label="Application Status"
-          allLabel="All Statuses"
-          options={APPLICATION_STATUS_OPTIONS}
-          selected={draft.statuses}
-          onChange={(v) => set("statuses", v)}
-          open={openList === "status"}
-          onToggle={toggle("status")}
-        />
-      )}
-      <TextField label="Expertise" value={draft.expertise} onChange={(v) => set("expertise", v)} suggestions={EXPERTISE_SUGGESTIONS} />
+      <TextField label="Expertise" value={draft.expertise} onChange={(v) => set("expertise", v)} suggestions={expertise} />
       <RangeField
         label="Total Experience"
         type="number"
@@ -93,7 +64,6 @@ export function CandidateFilterPanel({
         open={openList === "system"}
         onToggle={toggle("system")}
         compact
-        single
       />
       {withAdminRating && (
         <MultiSelect
@@ -105,7 +75,6 @@ export function CandidateFilterPanel({
           open={openList === "admin"}
           onToggle={toggle("admin")}
           compact
-          single
         />
       )}
     </FilterDrawer>
@@ -115,14 +84,11 @@ export function CandidateFilterPanel({
 export function AssignedFilterPanel({
   initial,
   programs,
-  programsNote,
   onApply,
   onClose,
 }: {
   initial: AssignedFilters;
-  programs: FilterOption[];
-  /** "Loading programs…" / error text for the Programs list. */
-  programsNote?: string;
+  programs: string[];
   onApply: (f: AssignedFilters) => void;
   onClose: () => void;
 }) {
@@ -140,12 +106,12 @@ export function AssignedFilterPanel({
       onApply={() => onApply(draft)}
     >
       <RangeField
-        label="Date Approved"
+        label="Date Assigned"
         type="date"
-        from={draft.approvedFrom}
-        to={draft.approvedTo}
-        onFrom={(v) => set("approvedFrom", v)}
-        onTo={(v) => set("approvedTo", v)}
+        from={draft.assignedFrom}
+        to={draft.assignedTo}
+        onFrom={(v) => set("assignedFrom", v)}
+        onTo={(v) => set("assignedTo", v)}
       />
       <MultiSelect
         label="Programs"
@@ -155,19 +121,17 @@ export function AssignedFilterPanel({
         onChange={(v) => set("programs", v)}
         open={openList === "programs"}
         onToggle={toggle("programs")}
-        searchPlaceholder="Search programs..."
-        note={programsNote}
+        compact
       />
       <MultiSelect
         label="Capacity"
         allLabel="All"
-        options={CAPACITY_OPTIONS}
+        options={CAPACITIES}
         selected={draft.capacities}
         onChange={(v) => set("capacities", v)}
         open={openList === "capacity"}
         onToggle={toggle("capacity")}
         compact
-        single
       />
       <RangeField
         label="Number of Mentees"
@@ -186,7 +150,6 @@ export function AssignedFilterPanel({
         open={openList === "rating"}
         onToggle={toggle("rating")}
         compact
-        single
       />
     </FilterDrawer>
   );

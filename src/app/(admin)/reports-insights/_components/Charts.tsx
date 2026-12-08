@@ -76,10 +76,12 @@ type CartesianProps = {
   yTicks: number[];
   /** Formats values for tooltips and the screen-reader summary. */
   format?: (v: number) => string;
+  /** Formats the y-axis tick labels. Defaults to the plain number. */
+  tickFormat?: (v: number) => string;
   height?: number;
 };
 
-export function BarChartView({ data, color, yLabel, yTicks, format = String, height = 300 }: CartesianProps) {
+export function BarChartView({ data, color, yLabel, yTicks, format = String, tickFormat, height = 300 }: CartesianProps) {
   return (
     <figure className="m-0">
       <div aria-hidden="true" style={{ height }}>
@@ -98,6 +100,7 @@ export function BarChartView({ data, color, yLabel, yTicks, format = String, hei
               ticks={yTicks}
               domain={[yTicks[0], yTicks[yTicks.length - 1]]}
               tick={tick}
+              tickFormatter={tickFormat}
               axisLine={axisLine}
               tickLine={axisLine}
               label={axisTitle(yLabel)}
@@ -112,7 +115,7 @@ export function BarChartView({ data, color, yLabel, yTicks, format = String, hei
   );
 }
 
-export function LineChartView({ data, color, yLabel, yTicks, format = String, height = 300 }: CartesianProps) {
+export function LineChartView({ data, color, yLabel, yTicks, format = String, tickFormat, height = 300 }: CartesianProps) {
   return (
     <figure className="m-0">
       <div aria-hidden="true" style={{ height }}>
@@ -124,6 +127,7 @@ export function LineChartView({ data, color, yLabel, yTicks, format = String, he
               ticks={yTicks}
               domain={[yTicks[0], yTicks[yTicks.length - 1]]}
               tick={tick}
+              tickFormatter={tickFormat}
               axisLine={axisLine}
               tickLine={axisLine}
               label={axisTitle(yLabel)}

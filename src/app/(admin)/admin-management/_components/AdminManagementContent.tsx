@@ -1,354 +1,588 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import {
-  ChevronDown,
-  Ban,
-  Check,
-  CircleX,
-  Clock3,
-  Plus,
-  RotateCcw,
-  Search,
-} from "lucide-react";
+import { useState } from "react";
+import { CircleX, Clock3, Plus, RotateCcw, Ban, Search } from "lucide-react";
 import { toast } from "sonner";
 
-import { Button } from "@/components/shadcn/button";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/shadcn/dialog";
-import { Input } from "@/components/shadcn/input";
-import { Label } from "@/components/shadcn/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/shadcn/select";
-import { Toaster } from "@/components/shadcn/sonner";
+import { Button } from "@/components/ui/Button";
 import { PageHeader } from "@/components/ui/PageHeader";
-import { EmptyState, ErrorState, LoadingState, QueryState } from "@/components/ui/States";
+import { EmptyState, ErrorState, QueryState } from "@/components/ui/States";
+import { TabPanel, Tabs } from "@/components/ui/Tabs";
+import { FilterChips, SearchInput } from "@/components/ui/Toolbar";
+import { useCurrentAdmin } from "@/lib/currentAdmin";
+import { useCan } from "@/lib/permissions";
 import { useSession } from "@/lib/session";
-
+import { cn } from "@/lib/cn";
 import {
-  useInviteAdmin,
+  PAGE_SIZE,
+  clearMemberMfa,
+  deactivateMember,
+  inviteAdmin,
+  reactivateMember,
+  resendInvitation,
+  revokeInvitation,
+  updateMember,
+  useAdminMutation,
   usePendingInvitations,
-  useProgramOptions,
-  useResendInvitation,
-  useRevokeInvitation,
-  useRoles,
-  useSetAdminActive,
+  usePrivilegeCatalog,
   useTeamMembers,
-  useUpdateAdmin,
 } from "./api";
-import type { Admin, AdminForm, Invitation } from "./data";
-import { ResetMfaDialog } from "./ResetMfaDialog";
-import { useHashTab } from "@/lib/useHashTab";
+import { AdminDialog } from "./AdminDialog";
+import type { Invitation, PrivilegeOption, TeamMember } from "./data";
+import { ConfirmModal, StepUpCancelled, useStepUp } from "./Dialogs";
 
-/** Tabs, in the URL hash so links (e.g. from notifications) can open one. */
-const ADMIN_TABS = ["pending", "active"] as const;
+type Tab = "pending" | "admins";
+type InviteFilter = "all" | "pending" | "expired";
+type MemberFilter = "all" | "active" | "inactive";
 
-/** Privilege code → catalog label; falls back to "Manage support" style text until the catalog loads. */
-type RoleLabel = (privilege: string) => string;
+/** Name or email contains the search text. */
+const matches = (q: string, row: { name: string; email: string }) =>
+  !q || row.name.toLowerCase().includes(q) || row.email.toLowerCase().includes(q);
 
-function fallbackLabel(privilege: string) {
-  const text = privilege.toLowerCase().replace(/_/g, " ");
-  return text.charAt(0).toUpperCase() + text.slice(1);
-}
-
-function useRoleLabel(): RoleLabel {
-  const { data } = useRoles();
-  return useMemo(() => {
-    const labels = new Map(data?.map((role) => [role.privilege, role.label]));
-    return (privilege) => labels.get(privilege) ?? fallbackLabel(privilege);
-  }, [data]);
-}
-
-function errorMessage(error: unknown) {
-  return error instanceof Error && error.message ? error.message : "Something went wrong. Please try again.";
-}
+/** What's open on top of the page. */
+type Overlay =
+  | { kind: "invite" }
+  | { kind: "edit"; member: TeamMember }
+  | { kind: "revoke"; invitation: Invitation }
+  | { kind: "deactivate" | "reactivate"; member: TeamMember };
 
 export default function AdminManagementContent() {
-  const [tab, setTab] = useHashTab(ADMIN_TABS);
-  const [dialogMode, setDialogMode] = useState<"create" | "edit" | null>(null);
-  const [selectedAdmin, setSelectedAdmin] = useState<Admin | null>(null);
+  const [tab, setTab] = useState<Tab>("pending");
+  // Filters live in the browser: the backend lists take no filters (see api.ts).
+  const [search, setSearch] = useState("");
+  const [inviteFilter, setInviteFilter] = useState<InviteFilter>("all");
+  const [memberFilter, setMemberFilter] = useState<MemberFilter>("all");
+  const [page, setPage] = useState(1);
+  const [overlay, setOverlay] = useState<Overlay | null>(null);
+
   const invitations = usePendingInvitations();
   const members = useTeamMembers();
-  const roleLabel = useRoleLabel();
+  const catalog = usePrivilegeCatalog();
+  const me = useCurrentAdmin();
+  const canGrant = useGrantRule();
+  const canPickPrograms = useCan("MANAGE_PROGRAMS");
+  const { withStepUp, prompt } = useStepUp();
 
-  function openEdit(admin: Admin) {
-    setSelectedAdmin(admin);
-    setDialogMode("edit");
-  }
+  const invite = useAdminMutation(inviteAdmin);
+  const update = useAdminMutation(updateMember);
+  const resend = useAdminMutation(resendInvitation);
+  const revoke = useAdminMutation(revokeInvitation);
+  const deactivate = useAdminMutation(deactivateMember);
+  const reactivate = useAdminMutation(reactivateMember);
+  const clearMfa = useAdminMutation(clearMemberMfa);
 
-  function closeDialog() {
-    setDialogMode(null);
-    setSelectedAdmin(null);
-  }
+  const close = () => setOverlay(null);
+  /** Runs a write (asking for an authenticator code if the backend wants one), then closes and confirms. */
+  const act = async (fn: () => Promise<unknown>, done: string) => {
+    await withStepUp(fn);
+    close();
+    toast.success(done);
+  };
+
+  const labels = new Map((catalog.data ?? []).map((p) => [p.id, p.label]));
+
+  const q = search.trim().toLowerCase();
+  const allInvites = invitations.data ?? [];
+  const allMembers = members.data ?? [];
+  const shownInvites = allInvites.filter(
+    (i) => matches(q, i) && (inviteFilter === "all" || (inviteFilter === "expired") === i.isExpired),
+  );
+  const shownMembers = allMembers.filter(
+    (m) => matches(q, m) && (memberFilter === "all" || (memberFilter === "active") === (m.status === "Active")),
+  );
+  const rows = tab === "pending" ? shownInvites.length : shownMembers.length;
+  const totalPages = Math.max(1, Math.ceil(rows / PAGE_SIZE));
+  const current = Math.min(page, totalPages);
+  const pageOf = <T,>(list: T[]) => list.slice((current - 1) * PAGE_SIZE, current * PAGE_SIZE);
+  /** Any change to what is shown starts again at page 1. */
+  const resetting = <T,>(set: (v: T) => void) => (v: T) => {
+    set(v);
+    setPage(1);
+  };
+  const count = (n: number, label: string) => `${label} (${n})`;
+  const noMatches = (
+    <EmptyState icon={Search} title="No results" description="Try a different search or filter." />
+  );
 
   return (
     <div className="text-foreground">
-        <div className="mx-auto max-w-[1280px]">
-          <div className="mb-6">
-            <PageHeader title="Admin Management" description="Invite and manage administrative team members" />
-          </div>
-
-          <section className="overflow-hidden rounded-lg border border-border bg-card shadow-card">
-            <div className="flex h-[58px] items-end gap-8 border-b border-border px-6" role="tablist" aria-label="Admin views">
-              <button role="tab" aria-selected={tab === "pending"} onClick={() => setTab("pending")} className={`relative flex h-full items-center gap-2 px-2 text-base ${tab === "pending" ? "font-medium text-primary after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-primary" : "text-muted-foreground"}`}>
-                Pending Invitations <span className="grid min-w-5 place-items-center rounded-full bg-slate-100 px-1.5 py-0.5 text-xs text-slate-600">{invitations.data?.total ?? "–"}</span>
-              </button>
-              <button role="tab" aria-selected={tab === "active"} onClick={() => setTab("active")} className={`relative flex h-full items-center gap-2 px-2 text-base ${tab === "active" ? "font-medium text-primary after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-primary" : "text-muted-foreground"}`}>
-                Active Admins <span className="grid min-w-5 place-items-center rounded-full bg-slate-100 px-1.5 py-0.5 text-xs text-slate-600">{members.data?.total ?? "–"}</span>
-              </button>
-            </div>
-
-            <div className="flex flex-col items-stretch justify-between gap-4 px-6 py-6 sm:flex-row sm:items-center">
-              <p className="text-sm text-slate-600">Manage invitation links and track acceptance status</p>
-              <Button className="h-9 shrink-0 px-4 text-sm font-normal shadow-none" onClick={() => { setSelectedAdmin(null); setDialogMode("create"); }}><Plus /> Create New Admin</Button>
-            </div>
-
-            <div className="overflow-x-auto" role="tabpanel">
-              {tab === "pending" ? (
-                <QueryState
-                  query={invitations}
-                  isEmpty={(data) => data.items.length === 0}
-                  errorTitle="Couldn't load invitations"
-                  empty={<EmptyState title="No pending invitations" description="Invite an admin to get started." />}
-                >
-                  {(data) => <PendingTable invitations={data.items} roleLabel={roleLabel} />}
-                </QueryState>
-              ) : (
-                <QueryState
-                  query={members}
-                  isEmpty={(data) => data.items.length === 0}
-                  errorTitle="Couldn't load admins"
-                  empty={<EmptyState title="No admins yet" description="Invite an admin to get started." />}
-                >
-                  {(data) => <ActiveTable admins={data.items} roleLabel={roleLabel} onEdit={openEdit} />}
-                </QueryState>
-              )}
-            </div>
-          </section>
+      <div className="mx-auto max-w-[1280px]">
+        <div className="mb-6">
+          <PageHeader title="Admin Management" description="Invite and manage administrative team members" />
         </div>
 
-      <AdminDialog
-        key={`${dialogMode}-${selectedAdmin?.id ?? "new"}`}
-        mode={dialogMode}
-        admin={selectedAdmin}
-        onOpenChange={(open) => { if (!open) closeDialog(); }}
-        onSaved={(message) => { toast.success(message); if (dialogMode === "create") setTab("pending"); closeDialog(); }}
-      />
-      <Toaster />
+        <section className="overflow-hidden rounded-lg border border-border bg-card shadow-card">
+          <Tabs
+            idBase="admins"
+            label="Admin views"
+            value={tab}
+            onChange={resetting(setTab)}
+            tabs={[
+              { id: "pending", label: "Pending Invitations", count: invitations.data?.length },
+              { id: "admins", label: "Admins", count: members.data?.length },
+            ]}
+          />
+
+          <div className="flex flex-col items-stretch justify-between gap-4 px-6 py-6 sm:flex-row sm:items-center">
+            <p className="text-sm text-slate-600">
+              {tab === "pending"
+                ? "Manage invitation links and track acceptance status"
+                : "Change what each admin can access, or deactivate their account"}
+            </p>
+            <Button
+              size="sm"
+              icon={<Plus aria-hidden className="size-4" />}
+              disabled={!catalog.data}
+              onClick={() => setOverlay({ kind: "invite" })}
+            >
+              Create New Admin
+            </Button>
+          </div>
+
+          <div className="flex flex-col gap-4 px-6 pb-6 lg:flex-row lg:items-center">
+            <SearchInput
+              label={tab === "pending" ? "Search invitations" : "Search admins"}
+              placeholder="Search by name or email"
+              value={search}
+              onChange={resetting(setSearch)}
+            />
+            {tab === "pending" ? (
+              <FilterChips
+                label="Invitation status"
+                value={inviteFilter}
+                onChange={resetting(setInviteFilter)}
+                options={[
+                  { id: "all", label: count(allInvites.length, "All") },
+                  { id: "pending", label: count(allInvites.filter((i) => !i.isExpired).length, "Pending") },
+                  { id: "expired", label: count(allInvites.filter((i) => i.isExpired).length, "Expired") },
+                ]}
+              />
+            ) : (
+              <FilterChips
+                label="Admin status"
+                value={memberFilter}
+                onChange={resetting(setMemberFilter)}
+                options={[
+                  { id: "all", label: count(allMembers.length, "All") },
+                  { id: "active", label: count(allMembers.filter((m) => m.status === "Active").length, "Active") },
+                  { id: "inactive", label: count(allMembers.filter((m) => m.status !== "Active").length, "Deactivated") },
+                ]}
+              />
+            )}
+          </div>
+
+          {catalog.isError && (
+            <ErrorState className="mx-6 mb-6" title="Couldn't load the privilege list" error={catalog.error}
+              onRetry={() => catalog.refetch()} retrying={catalog.isFetching} />
+          )}
+
+          <TabPanel idBase="admins" id={tab}>
+            {tab === "pending" ? (
+              <QueryState
+                query={invitations}
+                isEmpty={(d) => d.length === 0}
+                errorTitle="Couldn't load invitations"
+                empty={<EmptyState title="No pending invitations" description="Invite an admin to get started." />}
+              >
+                {() =>
+                  shownInvites.length === 0 ? noMatches : (
+                  <>
+                    <PendingTable
+                      invitations={pageOf(shownInvites)}
+                      labels={labels}
+                      resending={resend.isPending ? resend.variables?.id : undefined}
+                      onResend={(i) =>
+                        resend.mutate(i, {
+                          onSuccess: () => toast.success(`Invitation resent to ${i.email}`),
+                          onError: (err) => toast.error(err.message),
+                        })
+                      }
+                      onRevoke={(invitation) => setOverlay({ kind: "revoke", invitation })}
+                    />
+                    <Pager page={current} totalPages={totalPages} onChange={setPage} />
+                  </>
+                )}
+              </QueryState>
+            ) : (
+              <QueryState
+                query={members}
+                isEmpty={(d) => d.length === 0}
+                errorTitle="Couldn't load admins"
+                empty={<EmptyState title="No admins yet" description="Invite an admin to get started." />}
+              >
+                {() =>
+                  shownMembers.length === 0 ? noMatches : (
+                  <>
+                    <MembersTable
+                      members={pageOf(shownMembers)}
+                      labels={labels}
+                      myId={me.id}
+                      canEdit={!!catalog.data}
+                      onEdit={(member) => setOverlay({ kind: "edit", member })}
+                      onSetActive={(member, active) =>
+                        setOverlay({ kind: active ? "reactivate" : "deactivate", member })
+                      }
+                    />
+                    <Pager page={current} totalPages={totalPages} onChange={setPage} />
+                  </>
+                )}
+              </QueryState>
+            )}
+          </TabPanel>
+        </section>
+      </div>
+
+      {overlay?.kind === "invite" && catalog.data && (
+        <AdminDialog
+          catalog={catalog.data}
+          canGrant={canGrant}
+          canPickPrograms={canPickPrograms}
+          onClose={close}
+          onSave={(draft) =>
+            act(async () => {
+              await invite.mutateAsync(draft);
+              setTab("pending");
+            }, `Invitation sent to ${draft.email.trim().toLowerCase()}`)
+          }
+        />
+      )}
+
+      {overlay?.kind === "edit" && catalog.data && (
+        <AdminDialog
+          member={overlay.member}
+          catalog={withUnknown(catalog.data, overlay.member.privileges)}
+          canGrant={canGrant}
+          canPickPrograms={canPickPrograms}
+          onClose={close}
+          onSave={(draft) =>
+            act(() => update.mutateAsync({ id: overlay.member.id, draft }), `${overlay.member.name}'s access was updated`)
+          }
+          footerExtra={
+            overlay.member.mfaEnabled && <ResetMfa name={overlay.member.name} onReset={() => withStepUp(() => clearMfa.mutateAsync(overlay.member.id))} />
+          }
+        />
+      )}
+
+      {overlay?.kind === "revoke" && (
+        <ConfirmModal
+          title="Revoke invitation?"
+          confirmLabel="Revoke"
+          pendingLabel="Revoking…"
+          danger
+          onClose={close}
+          onConfirm={() => act(() => revoke.mutateAsync(overlay.invitation), `Invitation to ${overlay.invitation.email} was revoked`)}
+        >
+          The link sent to <strong className="text-gray-900">{overlay.invitation.email}</strong> will stop working. You
+          can invite them again later.
+        </ConfirmModal>
+      )}
+
+      {overlay?.kind === "deactivate" && (
+        <ConfirmModal
+          title="Deactivate admin?"
+          confirmLabel="Deactivate"
+          pendingLabel="Deactivating…"
+          danger
+          onClose={close}
+          onConfirm={() => act(() => deactivate.mutateAsync(overlay.member.id), `${overlay.member.name} was deactivated`)}
+        >
+          <strong className="text-gray-900">{overlay.member.name}</strong> won&apos;t be able to sign in to the admin
+          portal. You can reactivate them at any time.
+        </ConfirmModal>
+      )}
+
+      {overlay?.kind === "reactivate" && (
+        <ConfirmModal
+          title="Reactivate admin?"
+          confirmLabel="Reactivate"
+          pendingLabel="Reactivating…"
+          onClose={close}
+          onConfirm={() => act(() => reactivate.mutateAsync(overlay.member.id), `${overlay.member.name} was reactivated`)}
+        >
+          <strong className="text-gray-900">{overlay.member.name}</strong> will be able to sign in again with the same
+          access as before.
+        </ConfirmModal>
+      )}
+
+      {prompt}
     </div>
   );
 }
 
-type PickerOption = { value: string; name: string; category: string };
+/**
+ * The backend lets a non-super admin grant (or remove) only privileges they hold
+ * themselves, never MANAGE_ADMINS; it also blocks changes to yourself and to
+ * super admins (team lead, 2026-10-22, backend question 30). The form mirrors it.
+ */
+function useGrantRule() {
+  const admin = useSession()?.admin;
+  return (privilege: string) =>
+    !!admin && (admin.isSuperAdmin || (privilege !== "MANAGE_ADMINS" && admin.privileges.includes(privilege)));
+}
 
-/** The dialog's searchable checkbox list — used for roles and for programs. */
-function CheckboxPicker({ id, labelId, open, onOpenChange, options, selected, onToggle, placeholder, searchLabel, emptyText, status }: {
-  id: string;
-  labelId: string;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  options: PickerOption[];
-  selected: string[];
-  onToggle: (value: string) => void;
-  placeholder: string;
-  searchLabel: string;
-  emptyText: string;
-  /** Shown instead of the options while they load or when they failed. */
-  status?: React.ReactNode;
-}) {
-  const [search, setSearch] = useState("");
-  const pickerRef = useRef<HTMLDivElement>(null);
-  const searchRef = useRef<HTMLInputElement>(null);
-  const filtered = options.filter((option) => `${option.name} ${option.category}`.toLowerCase().includes(search.toLowerCase()));
-  const names = selected.map((value) => options.find((option) => option.value === value)?.name ?? value);
+/** Keeps privileges the catalog doesn't list (e.g. newer ones) so saving an edit doesn't drop them. */
+function withUnknown(catalog: PrivilegeOption[], held: string[]): PrivilegeOption[] {
+  const known = new Set(catalog.map((p) => p.id));
+  const extra = held
+    .filter((id) => !known.has(id))
+    .map((id) => ({ id, label: privilegeLabel(id), group: "Other", description: null }));
+  return [...catalog, ...extra];
+}
 
-  // The picker opens inside the dialog's scroll area: bring all of it into view,
-  // then focus the search without letting the focus scroll undo that.
-  useEffect(() => {
-    if (!open) return;
-    pickerRef.current?.scrollIntoView({ block: "nearest" });
-    searchRef.current?.focus({ preventScroll: true });
-  }, [open]);
+/** MANAGE_USERS → "Manage users", for privileges the catalog doesn't name. */
+const privilegeLabel = (id: string) => id.charAt(0) + id.slice(1).toLowerCase().replaceAll("_", " ");
+
+// ---- Edit: reset MFA ---------------------------------------------------------------
+
+function ResetMfa({ name, onReset }: { name: string; onReset: () => Promise<unknown> }) {
+  const [state, setState] = useState<"idle" | "confirm" | "pending" | "done">("idle");
+  const [error, setError] = useState<string | null>(null);
 
   return (
-    <>
-      <Button type="button" variant="outline" aria-labelledby={labelId} aria-expanded={open} aria-controls={id} onClick={() => onOpenChange(!open)} className="h-[42px] w-full justify-between overflow-hidden px-3 text-sm font-normal shadow-sm">
-        <span className={selected.length ? "truncate text-foreground" : "text-muted-foreground"}>{selected.length ? names.join(", ") : placeholder}</span><ChevronDown className={`size-5 shrink-0 text-heading transition-transform ${open ? "rotate-180" : ""}`} />
-      </Button>
-      {open && (
-        <div ref={pickerRef} id={id} role="group" aria-labelledby={labelId} className="space-y-3 rounded-lg border border-border bg-background p-2.5 shadow-sm">
-          {status ?? (
-            <>
-              <div className="relative"><Search className="absolute left-3 top-1/2 size-5 -translate-y-1/2 text-muted-foreground" /><Input ref={searchRef} aria-label={searchLabel} value={search} onChange={(event) => setSearch(event.target.value)} placeholder={`${searchLabel}...`} className="h-[42px] pl-10 md:text-sm" /></div>
-              <div className="grid max-h-[280px] gap-3 overflow-y-auto p-0.5 sm:grid-cols-2">
-                {filtered.map((option) => {
-                  const isSelected = selected.includes(option.value);
-                  return (
-                    <button type="button" role="checkbox" aria-checked={isSelected} key={option.value} onClick={() => onToggle(option.value)} className={`flex w-full items-start gap-2 rounded-lg border-2 p-4 text-left transition-colors ${isSelected ? "border-accent bg-primary-soft/60" : "border-border bg-background hover:bg-slate-50"}`}>
-                      <span aria-hidden="true" className={`mt-0.5 grid size-5 shrink-0 place-items-center rounded border-2 ${isSelected ? "border-primary text-primary" : "border-heading"}`}>{isSelected && <Check className="size-3.5" strokeWidth={3} />}</span>
-                      <span><span className="block text-base font-semibold text-heading">{option.name}</span><span className="block text-sm text-slate-600">{option.category}</span></span>
-                    </button>
-                  );
-                })}
-                {filtered.length === 0 && <p className="py-5 text-center text-sm text-muted-foreground sm:col-span-2">{emptyText}</p>}
-              </div>
-            </>
+    <section className="grid gap-2 rounded-lg border border-gray-200 p-4">
+      <h3 className="text-sm leading-5 font-semibold text-heading">Two-factor authentication</h3>
+      <p className="text-sm leading-5 text-slate-600">
+        Lost their phone? Resetting removes {name}&apos;s authenticator, and they set up a new one at their next sign-in.
+      </p>
+      {error && <p role="alert" className="text-sm text-danger">{error}</p>}
+      {state === "done" ? (
+        <p role="status" className="text-sm text-success">Two-factor authentication was reset.</p>
+      ) : (
+        <div className="flex gap-3">
+          <button
+            type="button"
+            disabled={state === "pending"}
+            onClick={async () => {
+              if (state === "idle") return setState("confirm");
+              setState("pending");
+              setError(null);
+              try {
+                await onReset();
+                setState("done");
+              } catch (err) {
+                if (!(err instanceof StepUpCancelled)) setError(err instanceof Error ? err.message : "Something went wrong.");
+                setState("idle");
+              }
+            }}
+            className="h-[38px] rounded-lg border border-danger px-3 text-sm text-danger hover:bg-red-50 disabled:opacity-60"
+          >
+            {state === "idle" ? "Reset MFA" : state === "confirm" ? "Yes, reset MFA" : "Resetting…"}
+          </button>
+          {state === "confirm" && (
+            <button type="button" className="text-sm text-slate-600 hover:underline" onClick={() => setState("idle")}>
+              Cancel
+            </button>
           )}
-          <div className="flex items-center justify-between px-1">
-            <p className="text-xs text-muted-foreground">{selected.length} selected</p>
-            <Button type="button" size="sm" className="font-normal" onClick={() => onOpenChange(false)}>Done</Button>
-          </div>
         </div>
       )}
-    </>
+    </section>
   );
 }
 
-function AdminDialog({ mode, admin, onOpenChange, onSaved }: { mode: "create" | "edit" | null; admin: Admin | null; onOpenChange: (open: boolean) => void; onSaved: (message: string) => void }) {
-  const [roles, setRoles] = useState<string[]>(admin?.roles ?? []);
-  const [advisor, setAdvisor] = useState<"Yes" | "No" | "">(admin?.advisor ?? "");
-  const [programIds, setProgramIds] = useState<string[]>(admin?.programIds ?? []);
-  const [openPicker, setOpenPicker] = useState<"roles" | "programs" | null>(null);
-  const roleOptions = useRoles();
-  const programOptions = useProgramOptions(mode !== null && (openPicker === "programs" || programIds.length > 0));
-  const invite = useInviteAdmin();
-  const update = useUpdateAdmin();
-  const saving = invite.isPending || update.isPending;
+// ---- Tables ------------------------------------------------------------------------
 
-  // Until programs load, show the names the member record already carries.
-  const programPickerOptions = useMemo<PickerOption[]>(() => {
-    if (programOptions.data) return programOptions.data.map((program) => ({ value: program.id, name: program.name, category: program.category }));
-    const titles = admin && admin.programs !== "-" ? admin.programs.split(", ") : [];
-    return admin?.programIds.map((id, index) => ({ value: id, name: titles[index] ?? id, category: "" })) ?? [];
-  }, [programOptions.data, admin]);
+const th = "px-3 py-3 font-normal first:pl-6";
+const td = "px-3 py-5 first:pl-6";
 
-  function toggle(setter: (update: (current: string[]) => string[]) => void, value: string) {
-    setter((current) => current.includes(value) ? current.filter((item) => item !== value) : [...current, value]);
-  }
-
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    const name = admin?.name ?? String(form.get("name") ?? "").trim();
-    const email = admin?.email ?? String(form.get("email") ?? "").trim();
-    if (!name || !email.includes("@") || roles.length === 0 || !advisor) {
-      toast.error("Complete all required admin details.");
-      return;
-    }
-    if (advisor === "Yes" && programIds.length === 0) {
-      toast.error("Select at least one program for this advisor.");
-      return;
-    }
-    const values: AdminForm = { name, email, roles, isProgramAdvisor: advisor === "Yes", programIds };
-    const onError = (error: unknown) => toast.error(errorMessage(error));
-    if (mode === "edit" && admin) {
-      update.mutate({ id: admin.id, form: values }, { onSuccess: () => onSaved(`${name} was updated successfully`), onError });
-    } else {
-      invite.mutate(values, { onSuccess: () => onSaved(`Invitation sent to ${name}`), onError });
-    }
-  }
-
+function PendingTable({
+  invitations,
+  labels,
+  resending,
+  onResend,
+  onRevoke,
+}: {
+  invitations: Invitation[];
+  labels: Map<string, string>;
+  resending?: string;
+  onResend: (i: Invitation) => void;
+  onRevoke: (i: Invitation) => void;
+}) {
   return (
-    <Dialog open={mode !== null} onOpenChange={(open) => { if (!saving) onOpenChange(open); }}>
-      <DialogContent onEscapeKeyDown={(event) => { if (openPicker) { event.preventDefault(); setOpenPicker(null); } }} className="flex max-h-[94vh] max-w-[672px] flex-col gap-0 overflow-hidden p-0 [&>button]:right-6 [&>button]:top-[18px] [&>button]:grid [&>button]:size-6 [&>button]:place-items-center [&>button]:rounded-full [&>button]:border [&>button]:border-muted-foreground [&>button]:text-muted-foreground">
-        <DialogHeader className="border-b border-border px-6 py-4">
-          <DialogTitle className="text-xl font-semibold leading-7 text-heading">{mode === "edit" ? "Edit Admin" : "Create New Admin"}</DialogTitle>
-        </DialogHeader>
-        <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col">
-          <div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-6 py-6">
-            {/* The API can't change a member's name or email, so they're read-only when editing. */}
-            <div className="grid gap-2"><Label htmlFor="admin-name" className="text-sm font-normal text-ink">Name</Label><Input id="admin-name" name="name" className="h-[42px] px-3 md:text-sm" defaultValue={admin?.name ?? ""} placeholder="John Smith" required disabled={mode === "edit"} /></div>
-            <div className="grid gap-2"><Label htmlFor="admin-email" className="text-sm font-normal text-ink">Work Email</Label><Input id="admin-email" name="email" type="email" className="h-[42px] px-3 md:text-sm" defaultValue={admin?.email ?? ""} placeholder="john.smith@angt.hub" required disabled={mode === "edit"} /></div>
-            <div className="grid gap-2">
-              <Label id="roles-label" className="text-sm font-normal text-ink">Role</Label>
-              <CheckboxPicker
-                id="role-picker"
-                labelId="roles-label"
-                open={openPicker === "roles"}
-                onOpenChange={(open) => setOpenPicker(open ? "roles" : null)}
-                options={roleOptions.data?.map((role) => ({ value: role.privilege, name: role.label, category: role.group })) ?? []}
-                selected={roles}
-                onToggle={(value) => toggle(setRoles, value)}
-                placeholder="Select role"
-                searchLabel="Search Roles"
-                emptyText="No roles found"
-                status={roleOptions.isError ? <ErrorState error={roleOptions.error} title="Couldn't load roles" onRetry={() => void roleOptions.refetch()} retrying={roleOptions.isFetching} /> : roleOptions.data ? undefined : <LoadingState variant="inline" label="Loading roles…" />}
-              />
-            </div>
-            <div className="grid gap-2"><Label className="text-sm font-normal text-ink">Admin would be a program advisor?</Label><Select value={advisor} onValueChange={(value) => setAdvisor(value as "Yes" | "No")}><SelectTrigger className="h-[42px] px-3 md:text-sm [&>svg]:size-5 [&>svg]:text-heading [&>svg]:opacity-100"><SelectValue placeholder="Select an option" /></SelectTrigger><SelectContent><SelectItem value="Yes">Yes</SelectItem><SelectItem value="No">No</SelectItem></SelectContent></Select></div>
-            <div className="grid gap-2">
-              <Label id="programs-label" className="text-sm font-normal text-ink">Select Program(s)</Label>
-              <CheckboxPicker
-                id="program-picker"
-                labelId="programs-label"
-                open={openPicker === "programs"}
-                onOpenChange={(open) => setOpenPicker(open ? "programs" : null)}
-                options={programPickerOptions}
-                selected={programIds}
-                onToggle={(value) => toggle(setProgramIds, value)}
-                placeholder="Select programs"
-                searchLabel="Search Programs"
-                emptyText="No programs found"
-                status={programOptions.isError ? <ErrorState error={programOptions.error} title="Couldn't load programs" onRetry={() => void programOptions.refetch()} retrying={programOptions.isFetching} /> : programOptions.data ? undefined : <LoadingState variant="inline" label="Loading programs…" />}
-              />
-            </div>
-          </div>
-          <div className="flex justify-end gap-3 border-t border-border px-6 py-4"><Button type="button" variant="outline" className="h-[38px] px-4 font-normal" disabled={saving} onClick={() => onOpenChange(false)}>Cancel</Button><Button type="submit" className="h-[38px] px-3 font-normal" disabled={saving}>{saving ? "Saving…" : "Save"}</Button></div>
-        </form>
-      </DialogContent>
-    </Dialog>
+    <div className="overflow-x-auto">
+      <table className="w-full min-w-[1000px] table-fixed border-collapse text-left">
+        <caption className="sr-only">Pending invitations</caption>
+        <thead className="bg-table-head text-xs tracking-wide text-table-label uppercase">
+          <tr>
+            <th scope="col" className={cn(th, "w-[16%]")}>Name</th>
+            <th scope="col" className={cn(th, "w-[20%]")}>Email</th>
+            <th scope="col" className={cn(th, "w-[22%]")}>Access</th>
+            <th scope="col" className={cn(th, "w-[12%]")}>Status</th>
+            <th scope="col" className={cn(th, "w-[12%]")}>Expires</th>
+            <th scope="col" className={cn(th, "w-[18%]")}>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {invitations.map((i) => (
+            <tr key={i.id} className="border-t border-border text-sm text-heading">
+              <th scope="row" className={cn(td, "text-base font-normal")}>{i.name}</th>
+              <td className={cn(td, "truncate")} title={i.email}>{i.email}</td>
+              <td className={td}><Access privileges={i.privileges} labels={labels} /></td>
+              <td className={td}>
+                <span className={cn("inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs",
+                  i.isExpired ? "bg-expired text-expired-foreground" : "bg-pending/20 text-pending-foreground")}>
+                  {i.isExpired ? <CircleX aria-hidden className="size-3" /> : <Clock3 aria-hidden className="size-3" />}
+                  {i.isExpired ? "Expired" : "Pending"}
+                </span>
+              </td>
+              <td className={cn(td, i.isExpired && "text-destructive")} title={i.expiresAt.toLocaleString()}>
+                {i.isExpired ? "Expired" : timeLeft(i.expiresAt)}
+              </td>
+              <td className={td}>
+                <div className="flex items-center gap-3">
+                  <button type="button" disabled={resending === i.id} onClick={() => onResend(i)}
+                    className="inline-flex items-center gap-1 text-base text-blue-600 hover:underline disabled:opacity-60">
+                    <RotateCcw aria-hidden className="size-3.5" /> {resending === i.id ? "Resending…" : "Resend"}
+                  </button>
+                  <button type="button" onClick={() => onRevoke(i)}
+                    className="inline-flex items-center gap-1 text-base text-red-600 hover:underline">
+                    <Ban aria-hidden className="size-3.5" /> Revoke
+                  </button>
+                </div>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
-function PendingTable({ invitations, roleLabel }: { invitations: Invitation[]; roleLabel: RoleLabel }) {
-  const resend = useResendInvitation();
-  const revoke = useRevokeInvitation();
-  const busy = (id: string) => (resend.isPending && resend.variables === id) || (revoke.isPending && revoke.variables === id);
-
-  function run(mutation: typeof resend, person: Invitation, success: string) {
-    mutation.mutate(person.id, { onSuccess: () => toast.success(success), onError: (error) => toast.error(errorMessage(error)) });
-  }
-
+function MembersTable({
+  members,
+  labels,
+  myId,
+  canEdit,
+  onEdit,
+  onSetActive,
+}: {
+  members: TeamMember[];
+  labels: Map<string, string>;
+  myId: string | null;
+  canEdit: boolean;
+  onEdit: (m: TeamMember) => void;
+  onSetActive: (m: TeamMember, active: boolean) => void;
+}) {
   return (
-    <table className="w-full min-w-[1000px] table-fixed border-collapse text-left">
-      <thead className="bg-table-head text-xs uppercase tracking-wide text-table-label"><tr><th className="w-[16%] px-6 py-3 font-normal">NAME</th><th className="w-[18%] px-6 py-3 font-normal">EMAIL</th><th className="w-[18%] px-6 py-3 font-normal">ROLE</th><th className="w-[15%] px-6 py-3 font-normal">STATUS</th><th className="w-[13%] px-6 py-3 font-normal">EXPIRES</th><th className="w-[20%] px-6 py-3 font-normal">ACTIONS</th></tr></thead>
-      <tbody>{invitations.map((person) => <tr key={person.id} className="border-t border-border text-sm text-heading"><td className="px-6 py-6 text-base">{person.name}</td><td className="px-6 py-6">{person.email}</td><td className="px-6 py-6"><RolePills roles={person.roles} roleLabel={roleLabel} /></td><td className="px-6 py-6"><span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs ${person.status === "Expired" ? "bg-expired text-expired-foreground" : "bg-pending/20 text-pending-foreground"}`}>{person.status === "Expired" ? <CircleX className="size-3" /> : <Clock3 className="size-3" />}{person.status}</span></td><td className={`px-3 py-5 ${person.expires === "Expired" ? "text-destructive" : ""}`}>{person.expires}</td><td className="px-6 py-6"><div className="flex items-center gap-2"><button disabled={busy(person.id)} onClick={() => run(resend, person, `Invitation resent to ${person.name}`)} className="inline-flex items-center gap-1 text-base text-blue-600 hover:underline disabled:opacity-50 disabled:hover:no-underline"><RotateCcw className="size-3.5" /> Resend</button><button disabled={busy(person.id)} onClick={() => run(revoke, person, `${person.name}’s invitation was revoked`)} className="inline-flex items-center gap-1 text-base text-red-600 hover:underline disabled:opacity-50 disabled:hover:no-underline"><Ban className="size-3.5" /> Revoke</button></div></td></tr>)}</tbody>
-    </table>
+    <div className="overflow-x-auto">
+      <table className="w-full min-w-[1040px] table-fixed border-collapse text-left">
+        <caption className="sr-only">Admins</caption>
+        <thead className="bg-table-head text-xs tracking-wide text-table-label uppercase">
+          <tr>
+            <th scope="col" className={cn(th, "w-[15%]")}>Name</th>
+            <th scope="col" className={cn(th, "w-[16%]")}>Email</th>
+            <th scope="col" className={cn(th, "w-[19%]")}>Access</th>
+            <th scope="col" className={cn(th, "w-[10%]")}>Program Advisor</th>
+            <th scope="col" className={cn(th, "w-[14%]")}>Programs</th>
+            <th scope="col" className={cn(th, "w-[12%]")}>Last Login</th>
+            <th scope="col" className={cn(th, "w-[14%]")}>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {members.map((m) => {
+            const isMe = m.id === myId;
+            const active = m.status === "Active";
+            return (
+              <tr key={m.id} className={cn("border-t border-border text-sm text-heading", !active && "bg-slate-50/60")}>
+                <th scope="row" className={cn(td, "text-base font-normal")}>
+                  <span className={cn(!active && "text-muted-foreground")}>{m.name}</span>
+                  {isMe && <span className="ml-1 text-xs text-muted-foreground">(you)</span>}
+                  {m.mfaEnabled && (
+                    <span title="Two-factor authentication is set up" className="ml-1.5 rounded-full bg-success-soft px-1.5 py-0.5 align-middle text-[10px] font-medium text-success">2FA</span>
+                  )}
+                  {!active && (
+                    <span className="mt-1 block w-fit rounded-full bg-slate-200 px-2 py-0.5 text-xs text-slate-700">Deactivated</span>
+                  )}
+                </th>
+                <td className={cn(td, "truncate")} title={m.email}>{m.email}</td>
+                <td className={td}>
+                  {m.isSuperAdmin ? <RolePill>Super admin</RolePill> : <Access privileges={m.privileges} labels={labels} />}
+                </td>
+                <td className={td}>{m.isProgramAdvisor ? "Yes" : "No"}</td>
+                <td className={cn(td, "leading-5")}>
+                  <Programs titles={m.programs.map((p) => p.title || "Untitled program")} />
+                </td>
+                <td className={cn(td, "whitespace-nowrap")}>{m.lastLogin ? formatDateTime(m.lastLogin) : "Never"}</td>
+                <td className={td}>
+                  {m.isSuperAdmin || isMe ? (
+                    <span className="text-muted-foreground" title={isMe ? "You can't change your own access" : "Super admins can't be changed here"}>—</span>
+                  ) : (
+                    <div className="flex items-center gap-3 whitespace-nowrap">
+                      {active && (
+                        <button type="button" disabled={!canEdit} onClick={() => onEdit(m)}
+                          className="text-base text-blue-600 hover:underline disabled:opacity-60">Edit</button>
+                      )}
+                      {active ? (
+                        <button type="button" onClick={() => onSetActive(m, false)} className="text-base text-red-600 hover:underline">Deactivate</button>
+                      ) : (
+                        <button type="button" onClick={() => onSetActive(m, true)} className="text-base text-blue-600 hover:underline">Reactivate</button>
+                      )}
+                    </div>
+                  )}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
-function ActiveTable({ admins, roleLabel, onEdit }: { admins: Admin[]; roleLabel: RoleLabel; onEdit: (admin: Admin) => void }) {
-  const setActive = useSetAdminActive();
-  const myId = useSession()?.claims.sub;
-  const [resetting, setResetting] = useState<Admin | null>(null);
-
-  function toggleActive(person: Admin) {
-    const active = person.status !== "Active";
-    setActive.mutate(
-      { id: person.id, active },
-      { onSuccess: () => toast.success(`${person.name} was ${active ? "reactivated" : "deactivated"}`), onError: (error) => toast.error(errorMessage(error)) },
-    );
-  }
-
+/** First two privileges as pills, the rest as "+N" (all of them in its tooltip). */
+function Access({ privileges, labels }: { privileges: string[]; labels: Map<string, string> }) {
+  if (privileges.length === 0) return <span className="text-muted-foreground">No access</span>;
+  const names = privileges.map((p) => labels.get(p) ?? privilegeLabel(p));
   return (
-    <>
-    <table className="w-full min-w-[1040px] table-fixed border-collapse text-left">
-      {/* Figma column widths: 149 / 149 / 149 / 171 / 149 / 149 / 196 of 1110px, 12px cell padding. */}
-      <thead className="bg-table-head text-xs uppercase tracking-wide text-table-label"><tr><th className="w-[13.4%] px-3 py-3 font-normal">NAME</th><th className="w-[13.4%] px-3 py-3 font-normal">EMAIL</th><th className="w-[13.4%] px-3 py-3 font-normal">ROLE</th><th className="w-[15.4%] px-3 py-3 font-normal">IS A PROGRAM ADVISOR</th><th className="w-[13.4%] px-3 py-3 font-normal">PROGRAMS</th><th className="w-[13.4%] px-3 py-3 font-normal">LAST LOGIN</th><th className="w-[17.6%] px-3 py-3 font-normal">ACTIONS</th></tr></thead>
-      <tbody>{admins.map((person) => {
-        const pending = setActive.isPending && setActive.variables?.id === person.id;
-        const inactive = person.status !== "Active";
-        return <tr key={person.id} className="border-t border-border text-sm text-heading"><td className={`px-3 py-5 text-base ${inactive ? "text-muted-foreground" : ""}`}>{person.name}</td><td className="truncate px-3 py-5" title={person.email}>{person.email}</td><td className="px-3 py-5">{person.isSuperAdmin ? <RolePill>Super Admin</RolePill> : <RolePills roles={person.roles} roleLabel={roleLabel} />}</td><td className="px-3 py-5 text-center">{person.advisor}</td><td className="px-3 py-5 leading-5">{person.programs}</td><td className="whitespace-nowrap px-3 py-5">{person.lastLogin}</td><td className="px-3 py-5"><div className="flex items-center gap-3 whitespace-nowrap">{person.id === myId ? <span className="text-sm text-muted-foreground" title="You can't change your own access">You</span> : <>{!person.isSuperAdmin && <button onClick={() => onEdit(person)} className="text-base text-blue-600 hover:underline">Edit Role</button>}<button disabled={pending} onClick={() => toggleActive(person)} className={`text-base hover:underline disabled:opacity-50 disabled:hover:no-underline ${inactive ? "text-blue-600" : "text-red-600"}`}>{inactive ? "Reactivate" : "Deactivate"}</button><button onClick={() => setResetting(person)} className="text-base text-blue-600 hover:underline">Reset MFA</button></>}</div></td></tr>;
-      })}</tbody>
-    </table>
-    {resetting && <ResetMfaDialog admin={resetting} onClose={() => setResetting(null)} />}
-    </>
+    <div className="flex flex-wrap gap-1" title={names.join(", ")}>
+      {names.slice(0, 2).map((n) => <RolePill key={n}>{n}</RolePill>)}
+      {names.length > 2 && <RolePill>+{names.length - 2}</RolePill>}
+    </div>
   );
 }
 
-function RolePills({ roles, roleLabel }: { roles: string[]; roleLabel: RoleLabel }) {
-  if (roles.length === 0) return <span className="text-muted-foreground">-</span>;
-  return <div className="flex flex-wrap gap-1">{roles.map((role) => <RolePill key={role}>{roleLabel(role)}</RolePill>)}</div>;
+/** First two programs, the rest as "+N" (all of them in the tooltip), so a busy advisor doesn't stretch the row. */
+function Programs({ titles }: { titles: string[] }) {
+  if (titles.length === 0) return <span className="text-muted-foreground">-</span>;
+  const extra = titles.length - 2;
+  return (
+    <div className="flex flex-col gap-1" title={extra > 0 ? titles.join(", ") : undefined}>
+      {titles.slice(0, 2).map((t, i) => (
+        <span key={`${t}-${i}`} className="truncate">
+          {t}
+        </span>
+      ))}
+      {extra > 0 && <RolePill>+{extra} more</RolePill>}
+    </div>
+  );
 }
 
-function RolePill({ children }: { children: string }) {
-  return <span title={children} className="inline-block max-w-full truncate whitespace-nowrap rounded-full bg-role px-2.5 py-1 text-xs text-role-foreground">{children}</span>;
+function RolePill({ children }: { children: React.ReactNode }) {
+  return <span className="inline-flex max-w-full truncate rounded-full bg-role px-2.5 py-1 text-xs text-role-foreground">{children}</span>;
+}
+
+function Pager({ page, totalPages, onChange }: { page: number; totalPages: number; onChange: (page: number) => void }) {
+  if (totalPages <= 1) return null;
+  return (
+    <div className="flex items-center justify-end gap-3 border-t border-border px-6 py-4">
+      <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => onChange(page - 1)}>Previous</Button>
+      <span className="text-sm text-slate-600">Page {page} of {totalPages}</span>
+      <Button variant="outline" size="sm" disabled={page >= totalPages} onClick={() => onChange(page + 1)}>Next</Button>
+    </div>
+  );
+}
+
+// ---- Formatting --------------------------------------------------------------------
+
+/** "18 hours", "6 days" — how long an invitation has left (the design shows "18 hours"). */
+function timeLeft(expiresAt: Date) {
+  const hours = (expiresAt.getTime() - Date.now()) / 3_600_000;
+  if (hours < 1) return "Under an hour";
+  if (hours < 48) return `${Math.floor(hours)} hour${Math.floor(hours) === 1 ? "" : "s"}`;
+  return `${Math.floor(hours / 24)} days`;
+}
+
+/** "2024-02-16 08:30" in the admin's time zone, as in the design. */
+function formatDateTime(d: Date) {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }

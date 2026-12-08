@@ -39,6 +39,9 @@ export type Activity = { id: string; name: string; action: string; time: string 
 
 export type Reaction = { emoji: string; count: number; mine?: boolean };
 
+/** Reactions offered by the picker. Chosen by the frontend: the backend has no reaction-keys endpoint. */
+export const REACTION_EMOJIS = ["👍", "❤️", "😂", "🎉", "😮", "😢", "🙏", "🔥"] as const;
+
 export type Post = {
   id: string;
   channelId: string;

@@ -16,7 +16,7 @@ export function RoleDefinitions() {
   return (
     <aside className={styles.roles} aria-label="Role definitions">
       <span className={styles.rolesIcon}>
-        <CircleAlertIcon size={20} color="#155DFC" strokeWidth={1.57} />
+        <CircleAlertIcon size={20} className="text-blue-600" strokeWidth={1.57} />
       </span>
       <div>
         <h3 className={styles.rolesTitle}>Role Definitions</h3>

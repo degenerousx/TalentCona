@@ -35,6 +35,20 @@ export function can(session: Session | null, privilege: Privilege) {
   return admin.isSuperAdmin || admin.privileges.includes(privilege);
 }
 
+/**
+ * Whether the admin is a Program Advisor — the only admins with mentees and
+ * sessions. Not a privilege, so super admins don't get it automatically.
+ * Unknown (a response without the flag) counts as yes.
+ */
+export function isProgramAdvisor(session: Session | null) {
+  const admin = session?.admin;
+  return !!admin && admin.isProgramAdvisor !== false;
+}
+
+export function useIsProgramAdvisor() {
+  return isProgramAdvisor(useSession());
+}
+
 /** `const canApprove = useCan("MANAGE_FINANCIAL_OPERATIONS")` — re-renders when the session changes. */
 export function useCan(privilege: Privilege) {
   return can(useSession(), privilege);

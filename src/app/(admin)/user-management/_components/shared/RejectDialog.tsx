@@ -1,112 +1,91 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
-import { createPortal } from "react-dom";
-import styles from "./RejectDialog.module.css";
+import { useId, useState } from "react";
+import { flushSync } from "react-dom";
+import { Button } from "@/components/ui/Button";
+import { FormError, Textarea, labelClasses } from "@/components/ui/Field";
+import { Modal } from "@/components/ui/Modal";
 
 /**
- * Asks for a written reason before a mentorship application is rejected (or
- * sent back for changes). `onSubmit` runs the request; a failure keeps the
- * dialog open with the error.
+ * Asks for feedback (required) before rejecting a mentorship application or
+ * sending it back. Defaults to the Figma "Reject Application" wording.
  */
 export default function RejectDialog({
+  initial = "",
   title = "Reject Application",
   label = "Rejection Feedback",
   placeholder = "Provide constructive feedback for rejection...",
-  required = false,
+  submitLabel = "Submit",
+  danger = true,
+  pending = false,
+  error = null,
   onClose,
   onSubmit,
 }: {
+  initial?: string;
   title?: string;
   label?: string;
   placeholder?: string;
-  /** The reason must be filled in (e.g. to tell the mentor what to change). */
-  required?: boolean;
+  submitLabel?: string;
+  /** Red submit button (reject); false for a neutral one (request changes). */
+  danger?: boolean;
+  /** The decision is being saved: the submit button waits. */
+  pending?: boolean;
+  /** Why the last save failed. */
+  error?: string | null;
   onClose: () => void;
-  onSubmit: (feedback: string) => Promise<unknown>;
+  onSubmit: (feedback: string) => void;
 }) {
-  const titleId = useId();
+  const formId = useId();
   const fieldId = useId();
-  const fieldRef = useRef<HTMLTextAreaElement>(null);
-  const [feedback, setFeedback] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState(initial);
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    document.addEventListener("keydown", onKey);
-    fieldRef.current?.focus();
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      document.body.style.overflow = prev;
-    };
-  }, [onClose]);
-
-  return createPortal(
-    <div className={styles.overlay} onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()}>
+  return (
+    <Modal
+      open
+      size="sm"
+      title={title}
+      titleClassName="text-lg leading-7 text-gray-900"
+      onClose={onClose}
+      footer={
+        <div className="flex justify-end gap-3">
+          <Button variant="secondary" size="md" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button type="submit" form={formId} variant={danger ? "danger" : "primary"} size="md" loading={pending} loadingText="Saving…">
+            {submitLabel}
+          </Button>
+        </div>
+      }
+    >
       <form
-        className={styles.modal}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        onSubmit={async (e) => {
+        id={formId}
+        className="flex flex-col gap-1.5"
+        onSubmit={(e) => {
           e.preventDefault();
-          if (busy || (required && !feedback.trim())) return;
-          setBusy(true);
-          setError(null);
-          try {
-            await onSubmit(feedback.trim());
-          } catch (err) {
-            setError(err instanceof Error && err.message ? err.message : "Something went wrong. Please try again.");
-          } finally {
-            setBusy(false);
+          // Whitespace only counts as empty: clear it so the browser's required check shows.
+          if (feedback.trim()) onSubmit(feedback.trim());
+          else {
+            const form = e.currentTarget;
+            flushSync(() => setFeedback(""));
+            form.querySelector("textarea")?.reportValidity();
           }
         }}
       >
-        <header className={styles.head}>
-          <h2 id={titleId} className={styles.title}>
-            {title}
-          </h2>
-          <button type="button" className={styles.close} onClick={onClose} aria-label="Close" disabled={busy}>
-            <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-              <path d="M15 5 5 15M5 5l10 10" stroke="#3A3A3A" strokeWidth="1.67" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-          </button>
-        </header>
-
-        <div className={styles.body}>
-          <label htmlFor={fieldId} className={styles.label}>
-            {label}
-          </label>
-          <textarea
-            ref={fieldRef}
-            id={fieldId}
-            className={styles.field}
-            placeholder={placeholder}
-            value={feedback}
-            required={required}
-            maxLength={2000}
-            onChange={(e) => setFeedback(e.target.value)}
-          />
-          {error && (
-            <p className={styles.error} role="alert">
-              {error}
-            </p>
-          )}
-        </div>
-
-        <footer className={styles.foot}>
-          <button type="button" className={styles.cancel} onClick={onClose} disabled={busy}>
-            Cancel
-          </button>
-          <button type="submit" className={styles.submit} disabled={busy || (required && !feedback.trim())}>
-            {busy ? "Submitting…" : "Submit"}
-          </button>
-        </footer>
+        <label htmlFor={fieldId} className={labelClasses}>
+          {label}
+        </label>
+        <Textarea
+          id={fieldId}
+          autoFocus
+          required
+          maxLength={2000}
+          placeholder={placeholder}
+          value={feedback}
+          onChange={(e) => setFeedback(e.target.value)}
+        />
       </form>
-    </div>,
-    document.body,
+      <FormError message={error} />
+    </Modal>
   );
 }

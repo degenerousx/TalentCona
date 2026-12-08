@@ -17,7 +17,7 @@ export function SetupStep({ n, title, children }: { n: number; title: string; ch
     <li className="flex gap-3">
       <span
         aria-hidden
-        className="grid size-7 shrink-0 place-items-center rounded-full bg-[#f5f0ff] text-sm font-semibold text-brand"
+        className="grid size-7 shrink-0 place-items-center rounded-full bg-[#f5f0ff] text-sm font-semibold text-primary"
       >
         {n}
       </span>
@@ -87,7 +87,7 @@ export function AuthenticatorQr({
                   // Clipboard blocked: the key is still selectable.
                 }
               }}
-              className="inline-flex w-fit items-center gap-1.5 rounded-md border border-[#e2e2ea] px-2.5 py-1 text-xs font-medium text-brand hover:bg-[#f5f0ff]"
+              className="inline-flex w-fit items-center gap-1.5 rounded-md border border-[#e2e2ea] px-2.5 py-1 text-xs font-medium text-primary hover:bg-[#f5f0ff]"
             >
               {copied ? <Check aria-hidden className="size-3.5" /> : <Copy aria-hidden className="size-3.5" />}
               {copied ? "Copied" : "Copy key"}

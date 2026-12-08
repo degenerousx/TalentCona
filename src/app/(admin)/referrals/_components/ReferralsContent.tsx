@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import {
   ArrowLeft, Award, CheckCircle2, ChevronRight, CircleX, Clock3, Copy, DollarSign, Download, Eye, Link2, RefreshCcw, Search, TrendingUp, Users, WalletCards,
 } from "lucide-react";
@@ -13,77 +13,76 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Input } from "@/components/shadcn/input";
 import { Label } from "@/components/shadcn/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/shadcn/popover";
-import { Toaster } from "@/components/shadcn/sonner";
-import { describeError } from "@/components/ui/States";
-import { useHashTab } from "@/lib/useHashTab";
-import {
-  LEDGER_STATUSES, compactMoney, day, dayTime, exportLeaderboard, exportLedger, exportReferrer, money, useLedger, useOverview, usePayoutSummary, usePrograms,
-  useReferralSettings, useReferrer, useReferrerHistory, useReferrerPerformance, useResetCode, useSaveReferralSettings, useUserWithdrawals, useViralGrowth,
-  useWithdrawal, useWithdrawalAction, useWithdrawalCounts, useWithdrawalQueue,
-  type GrowthPoint, type LedgerEntry, type LedgerFilters, type LedgerStatus, type TopReferrer, type Withdrawal,
-} from "./api";
 
-/** Tabs, in the URL hash so a link can open one (e.g. /referrals#queue). */
-const TABS = ["overview", "ledger", "queue", "settings"] as const;
+type Tab = "overview" | "ledger" | "queue" | "settings";
 
+const growth = [
+  { m: "Aug", a: 45, b: 38 }, { m: "Sep", a: 62, b: 54 }, { m: "Oct", a: 78, b: 68 }, { m: "Nov", a: 95, b: 82 },
+  { m: "Dec", a: 124, b: 106 }, { m: "Jan", a: 158, b: 138 }, { m: "Feb", a: 192, b: 165 },
+];
+
+type Referrer = { rank: number; name: string; type: "Student" | "Mentor"; referrals: number; paid: number; earnings: string; email: string; code: string };
+const referrers: Referrer[] = [
+  { rank: 1, name: "Sarah Johnson", type: "Student", referrals: 24, paid: 22, earnings: "₦330,000", email: "sarah.j@email.com", code: "SARAH2026" },
+  { rank: 2, name: "Dr. James Wilson", type: "Mentor", referrals: 18, paid: 18, earnings: "₦270,000", email: "james.w@email.com", code: "JAMES2026" },
+  { rank: 3, name: "Michael Chen", type: "Student", referrals: 16, paid: 14, earnings: "₦210,000", email: "michael.c@email.com", code: "MICHAEL2026" },
+  { rank: 4, name: "Emily Rodriguez", type: "Student", referrals: 12, paid: 11, earnings: "₦165,000", email: "emily.r@email.com", code: "EMILY2026" },
+  { rank: 5, name: "David Kim", type: "Mentor", referrals: 10, paid: 10, earnings: "₦150,000", email: "david.k@email.com", code: "DAVID2026" },
+];
 const rankColors = ["bg-yellow-500", "bg-slate-400", "bg-orange-600", "bg-brand", "bg-brand"];
 
-const errorText = (e: unknown) => (e instanceof Error ? e.message : "Something went wrong. Please try again.");
-const initialsOf = (name: string) =>
-  name.replace(/^Dr\.?\s+/i, "").split(/\s+/).filter(Boolean).map((n) => n[0]).join("").slice(0, 2).toUpperCase() || "?";
-const masked = (account: string | null | undefined) => (account ? `****${account.replace(/\D/g, "").slice(-4) || account.slice(-4)}` : "—");
-const monthShort = (period: string) => {
-  const [y, m] = period.split("-").map(Number);
-  return y && m ? new Date(y, m - 1, 1).toLocaleDateString("en-US", { month: "short" }) : period;
-};
-const growthRows = (points: GrowthPoint[] | undefined) => (points ?? []).map((p) => ({ m: monthShort(p.period), label: p.periodLabel, a: p.referredSignups, b: p.paidConversions }));
+const history = [
+  ["Alice Smith", "STU-5678", "Web Development", "₦100,000", "₦15,000", "Paid", "2024-02-10"],
+  ["Bob Brown", "STU-8765", "Data Science", "₦120,000", "₦18,000", "Pending", "2024-02-15"],
+  ["Charlie Davis", "STU-9876", "UX Design", "₦95,000", "₦14,250", "Paid", "2024-01-28"],
+  ["Diana Prince", "STU-3456", "Mobile Dev", "₦110,000", "₦16,500", "Pending", "2024-03-01"],
+  ["Ethan Hunt", "STU-7890", "Web Development", "₦100,000", "₦15,000", "Paid", "2024-02-20"],
+];
+const perf = [{ m: "Jan", v: 3 }, { m: "Feb", v: 12 }, { m: "Mar", v: 9 }];
 
-/** Loading / error / empty line, in the page's card style. */
-function Notice({ children, tone = "muted" }: { children: ReactNode; tone?: "muted" | "error" }) {
-  return <p role={tone === "error" ? "alert" : undefined} className={`px-6 py-10 text-center text-sm ${tone === "error" ? "text-red-600" : "text-muted-foreground"}`}>{children}</p>;
-}
-function QueryNotice({ query, label }: { query: { isPending: boolean; isError: boolean; error: unknown; refetch: () => unknown }; label: string }) {
-  if (query.isPending) return <Notice>Loading {label}…</Notice>;
-  if (!query.isError) return null;
-  const { title, message } = describeError(query.error);
-  return (
-    <Notice tone="error">
-      {title}: {message}{" "}
-      <button type="button" className="font-medium text-primary underline" onClick={() => void query.refetch()}>Try again</button>
-    </Notice>
-  );
-}
+type Withdrawal = { name: string; userId: string; amount: number; referrals: number; requested: string; account: string; bank: string; accountNumber: string };
+const initialWithdrawals: Withdrawal[] = [
+  { name: "Sarah Johnson", userId: "STU-1234", amount: 150000, referrals: 10, requested: "2026-02-16 10:30", account: "****5678", bank: "First Bank of Nigeria", accountNumber: "1234567890" },
+  { name: "Michael Chen", userId: "STU-5678", amount: 85000, referrals: 6, requested: "2026-02-15 14:20", account: "****4321", bank: "Access Bank", accountNumber: "0987654321" },
+];
+
+type LedgerEntry = { referrer: string; referrerId: string; referee: string; refereeId: string; code: string; program: string; amount: number; commission: number; status: "Paid" | "Processing" | "Pending" | "No Commission"; date: string };
+const ledgerEntries: LedgerEntry[] = [
+  { referrer: "John Doe", referrerId: "STU-1234", referee: "Alice Smith", refereeId: "STU-5678", code: "JOHN2026", program: "Frontend Engineering", amount: 100000, commission: 15000, status: "Paid", date: "2026-02-10" },
+  { referrer: "Jane Mentor", referrerId: "MNT-4321", referee: "Bob Brown", refereeId: "STU-8765", code: "JANE15", program: "Data Science", amount: 120000, commission: 20000, status: "Pending", date: "2026-02-15" },
+  { referrer: "Sam Lee", referrerId: "STU-9999", referee: "Charlie Verified", refereeId: "STU-1111", code: "SAMREF", program: "UX Design", amount: 95000, commission: 0, status: "No Commission", date: "2026-02-01" },
+];
+const ledgerStatuses: LedgerEntry["status"][] = ["Paid", "Processing", "Pending", "No Commission"];
+const ledgerPrograms = ["Frontend Engineering", "Data Science", "UX Design"];
+const naira = (amount: number) => `₦${amount.toLocaleString("en-NG")}`;
 
 export default function ReferralsContent() {
-  const [tab, setTab] = useHashTab(TABS);
-  const [selected, setSelected] = useState<string | null>(null);
-  const counts = useWithdrawalCounts();
-  const c = counts.data;
-  const queueCount = c ? c.pending + c.approved + c.disbursing + c.failed : null;
+  const [tab, setTab] = useState<Tab>("overview");
+  const [selected, setSelected] = useState<Referrer | null>(null);
+  const [queue, setQueue] = useState(initialWithdrawals);
   // The layout's <main> is the scroll box; open/close the detail view at its top.
-  const showReferrer = (userId: string | null) => { setSelected(userId); document.querySelector("main")?.scrollTo({ top: 0 }); };
+  const showReferrer = (r: Referrer | null) => { setSelected(r); document.querySelector("main")?.scrollTo({ top: 0 }); };
 
   return (
     <div className="text-foreground">
         <div className="mx-auto max-w-[1280px]">
-          {selected ? <ReferrerDetail userId={selected} onBack={() => showReferrer(null)} /> : (
+          {selected ? <ReferrerDetail referrer={selected} onBack={() => showReferrer(null)} /> : (
             <>
               <header className="mb-8"><h1 className="text-[28px] leading-9 font-normal text-heading sm:text-[32px]">Referral &amp; Commission Engine</h1><p className="text-base text-slate-600">Manage viral growth and track referral earnings</p></header>
               <div className="mb-8 flex gap-8 overflow-x-auto border-b border-border px-6" role="tablist">
                 {([["overview", "Overview Dashboard"], ["ledger", "Referral Ledger"], ["queue", "Withdrawal Queue"], ["settings", "Commission Settings"]] as const).map(([id, label]) => (
                   <Button key={id} variant="ghost" role="tab" aria-selected={tab === id} onClick={() => setTab(id)} className={`relative h-[58px] shrink-0 gap-2 rounded-none px-1.5 text-base shadow-none hover:bg-transparent ${tab === id ? "font-medium text-primary after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-primary" : "font-medium text-heading"}`}>
-                    {label}{id === "queue" && queueCount !== null && <span className="grid min-w-5 place-items-center rounded-full bg-slate-100 px-2 py-0.5 text-xs font-normal text-slate-600">{queueCount}</span>}
+                    {label}{id === "queue" && <span className="grid min-w-5 place-items-center rounded-full bg-slate-100 px-2 py-0.5 text-xs font-normal text-slate-600">{queue.length}</span>}
                   </Button>
                 ))}
               </div>
               {tab === "overview" && <Overview onView={showReferrer} />}
               {tab === "ledger" && <Ledger />}
-              {tab === "queue" && <Queue />}
+               {tab === "queue" && <Queue rows={queue} onDone={(name) => { setQueue((q) => q.filter((r) => r.name !== name)); toast.success(`Withdrawal for ${name} marked as processed`); }} />}
               {tab === "settings" && <Settings />}
             </>
           )}
         </div>
-      <Toaster />
     </div>
   );
 }
@@ -96,68 +95,40 @@ function Card({ title, action, children, divider = true, className = "" }: { tit
   return <section className={`overflow-hidden rounded-lg border border-border bg-card shadow-card ${className}`}><div className={`flex items-center justify-between px-6 ${divider ? "border-b border-border py-5" : "pt-6 pb-2"}`}><h2 className="text-xl font-semibold leading-7 text-heading">{title}</h2>{action}</div>{children}</section>;
 }
 
-/** Download a backend export, with a toast either way. */
-async function download(run: () => Promise<void>, what: string) {
-  try {
-    await run();
-    toast.success(`${what} exported`);
-  } catch (e) {
-    toast.error(`Couldn't export the ${what.toLowerCase()}: ${errorText(e)}`);
-  }
-}
-
-function GrowthChart({ rows, lines, height = 300 }: { rows: ReturnType<typeof growthRows>; lines: { key: "a" | "b"; name: string; color: string }[]; height?: number }) {
-  return (
-    <div className="px-6 py-4" style={{ height }}>
-      <ResponsiveContainer width="100%" height="100%">
-        <LineChart data={rows} margin={{ top: 8, right: 12, left: -10, bottom: 0 }}>
-          <CartesianGrid stroke="#e2e8f0" strokeDasharray="3 3" />
-          <XAxis dataKey="m" tick={{ fontSize: 12, fill: "#64748b" }} />
-          <YAxis allowDecimals={false} tick={{ fontSize: 12, fill: "#64748b" }} />
-          <Tooltip contentStyle={{ fontSize: 11, borderRadius: 6 }} labelFormatter={(_, p) => p?.[0]?.payload?.label ?? ""} />
-          {lines.map((l) => <Line key={l.key} dataKey={l.key} name={l.name} type="monotone" stroke={l.color} strokeWidth={2} dot={{ r: 3, fill: "#ffffff" }} isAnimationActive={false} />)}
-        </LineChart>
-      </ResponsiveContainer>
-    </div>
-  );
-}
-
-function Overview({ onView }: { onView: (userId: string) => void }) {
-  const overview = useOverview();
-  const growth = useViralGrowth();
-  const queue = useWithdrawalQueue();
-  const o = overview.data;
-  // Requests waiting for review or transfer (amounts are minor units; NGN, kobo).
-  const open = (queue.data ?? []).filter((w) => w.status === "Pending" || w.status === "Approved");
-  const pendingMinor = open.reduce((t, w) => t + w.amount, 0);
-  const stat = (v: string) => (overview.isPending ? "…" : overview.isError ? "—" : v);
+function Overview({ onView }: { onView: (r: Referrer) => void }) {
   return (
     <div className="space-y-8">
       <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat label="Viral Coefficient" value={stat(String(+(o?.viralCoefficient ?? 0).toFixed(2)))} note="Avg new users per referrer · last 90 days" icon={<TrendingUp className="size-5 text-finance-positive" />} />
-        <Stat label="Conversion Value" value={stat(compactMoney(o?.conversionValueMinor, o?.currency, o?.minorUnit))} note="Revenue from referrals · last 90 days" icon={<DollarSign className="size-5 text-finance-blue" />} />
-        <Stat label="Pending Payouts" value={queue.isPending ? "…" : queue.isError ? "—" : compactMoney(pendingMinor, open[0]?.currency, open[0]?.minorUnit)} note="Withdrawals awaiting review or transfer" icon={<Clock3 className="size-5 text-finance-orange" />} />
-        <Stat label="Active Referrers" value={stat((o?.activeReferrers ?? 0).toLocaleString("en-NG"))} note="Users with referrals · last 90 days" icon={<Users className="size-5 text-finance-purple" />} />
+        <Stat label="Viral Coefficient" value="1.8" note="Avg new users per referrer" icon={<TrendingUp className="size-5 text-finance-positive" />} />
+        <Stat label="Conversion Value" value="₦12.4M" note="Revenue from referrals" icon={<DollarSign className="size-5 text-finance-blue" />} />
+        <Stat label="Pending Payouts" value="₦2.3M" note="Awaiting lock-in period" icon={<Clock3 className="size-5 text-finance-orange" />} />
+        <Stat label="Active Referrers" value="342" note="Users with referrals" icon={<Users className="size-5 text-finance-purple" />} />
       </div>
-      {overview.isError && <QueryNotice query={overview} label="the overview" />}
       <Card title="Viral Growth Trend" divider={false}>
-        {growth.data ? (
-          <GrowthChart rows={growthRows(growth.data.points)} lines={[{ key: "a", name: "Signups", color: "#4c6fff" }, { key: "b", name: "Conversions", color: "#16a36a" }]} />
-        ) : <QueryNotice query={growth} label="the growth trend" />}
+        <div className="h-[300px] px-6 py-4">
+          <ResponsiveContainer width="100%" height="100%">
+            <LineChart data={growth} margin={{ top: 8, right: 12, left: -10, bottom: 0 }}>
+              <CartesianGrid stroke="#e2e8f0" strokeDasharray="3 3" />
+              <XAxis dataKey="m" tick={{ fontSize: 12, fill: "#64748b" }} />
+              <YAxis domain={[0, 200]} ticks={[0, 50, 100, 150, 200]} tick={{ fontSize: 12, fill: "#64748b" }} />
+              <Tooltip contentStyle={{ fontSize: 11, borderRadius: 6 }} />
+              <Line dataKey="a" name="Signups" type="monotone" stroke="#4c6fff" strokeWidth={2} dot={{ r: 3, fill: "#ffffff" }} isAnimationActive={false} />
+              <Line dataKey="b" name="Conversions" type="monotone" stroke="#16a36a" strokeWidth={2} dot={{ r: 3, fill: "#ffffff" }} isAnimationActive={false} />
+            </LineChart>
+          </ResponsiveContainer>
+        </div>
       </Card>
-      <Card title="Top Referrers Leaderboard" action={<Button variant="ghost" size="sm" className="text-primary" onClick={() => void download(exportLeaderboard, "Leaderboard")}><Download /> Export</Button>}>
+      <Card title="Top Referrers Leaderboard" action={<Button variant="ghost" size="sm" className="text-primary" onClick={() => toast.success("Leaderboard exported")}><Download /> Export</Button>}>
         <div className="space-y-3 p-6">
-          {!o && <QueryNotice query={overview} label="the leaderboard" />}
-          {o && o.topReferrers.length === 0 && <Notice>No referrers with referrals in the last 90 days.</Notice>}
-          {o?.topReferrers.map((r: TopReferrer, i) => (
-            <div key={r.userId} className="flex items-center gap-4 rounded-lg bg-table-head px-4 py-4">
-              <span className={`grid size-12 shrink-0 place-items-center rounded-full text-xl font-bold text-primary-foreground ${rankColors[Math.min(i, rankColors.length - 1)]}`}>{r.rank}</span>
+          {referrers.map((r, i) => (
+            <div key={r.name} className="flex items-center gap-4 rounded-lg bg-table-head px-4 py-4">
+              <span className={`grid size-12 shrink-0 place-items-center rounded-full text-xl font-bold text-primary-foreground ${rankColors[i]}`}>{r.rank}</span>
               <div className="min-w-0 flex-1">
-                <p className="flex items-center gap-2 text-lg font-semibold text-heading">{r.fullName}<TypePill type={r.userType} /></p>
-                <p className="mt-0.5 text-sm text-muted-foreground">{r.referralCount} {r.referralCount === 1 ? "referral" : "referrals"} · <span className="text-finance-positive">{r.paidConversionCount} paid</span></p>
+                <p className="flex items-center gap-2 text-lg font-semibold text-heading">{r.name}<TypePill type={r.type} /></p>
+                <p className="mt-0.5 text-sm text-muted-foreground">{r.referrals} referrals · <span className="text-finance-positive">{r.paid} paid</span></p>
               </div>
-              <div className="text-right"><p className="text-xl font-bold leading-7 text-heading">{money(r.totalEarnedMinor, r.currency, r.minorUnit)}</p><p className="text-xs text-muted-foreground">Total Earnings</p></div>
-              <Button variant="ghost" size="sm" className="text-primary" onClick={() => onView(r.userId)}><Eye /> View</Button>
+              <div className="text-right"><p className="text-xl font-bold leading-7 text-heading">{r.earnings}</p><p className="text-xs text-muted-foreground">Total Earnings</p></div>
+              <Button variant="ghost" size="sm" className="text-primary" onClick={() => onView(r)}><Eye /> View</Button>
             </div>
           ))}
         </div>
@@ -170,308 +141,186 @@ function TypePill({ type }: { type: string }) {
   return <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${type === "Mentor" ? "bg-role text-role-foreground" : "bg-finance-info text-finance-blue"}`}>{type}</span>;
 }
 
-function LedgerStatusPill({ status }: { status: string }) {
-  const paid = status === "Paid";
-  const none = /no commission/i.test(status);
-  return <span className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium ${paid ? "bg-finance-positive-soft text-finance-positive" : none ? "bg-slate-100 text-heading" : "bg-pending/20 text-pending-foreground"}`}>{paid ? <CheckCircle2 className="size-3" /> : none ? <CircleX className="size-3" /> : <Clock3 className="size-3" />}{status}</span>;
+function Badge({ status }: { status: string }) {
+  const paid = status === "Paid" || status === "Completed";
+  return <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium ${paid ? "bg-finance-positive-soft text-finance-positive" : "bg-pending/20 text-pending-foreground"}`}>{paid ? <CheckCircle2 className="size-3" /> : <Clock3 className="size-3" />}{status}</span>;
 }
 
-function HistoryTable({ userId }: { userId: string }) {
-  const history = useReferrerHistory(userId);
-  const rows = history.data?.pages.flatMap((p) => p.items) ?? [];
+function HistoryTable() {
   const cols = ["REFEREE", "PROGRAM", "AMOUNT PAID", "COMMISSION", "STATUS", "DATE"];
-  if (!history.data) return <QueryNotice query={history} label="referral history" />;
   return (
-    <>
-      <div className="overflow-x-auto"><table className="w-full min-w-[760px] text-left">
-        <thead className="bg-table-head"><tr>{cols.map((c) => <th key={c} className="whitespace-nowrap px-6 py-3 text-xs font-normal tracking-wide text-table-label">{c}</th>)}</tr></thead>
-        <tbody>{rows.map((h) => (
-          <tr key={h.id} className="border-t border-border text-sm text-heading">
-            <td className="px-6 py-4"><p className="text-base font-medium">{h.referee.fullName}</p><p className="text-xs text-muted-foreground">{h.referee.truncatedUserId}</p></td>
-            <td className="px-6 py-4">{h.programTitle}</td><td className="px-6 py-4 font-medium">{money(h.amountPaidMinor, h.currency, h.minorUnit)}</td>
-            <td className="px-6 py-4 font-medium text-finance-positive">{money(h.commissionMinor, h.currency, h.minorUnit)}</td><td className="px-6 py-4"><LedgerStatusPill status={h.ledgerStatus} /></td><td className="px-6 py-4 whitespace-nowrap">{day(h.creditedAt)}</td>
-          </tr>
-        ))}
-        {!rows.length && <tr><td colSpan={6} className="px-6 py-10 text-center text-muted-foreground">No referrals yet.</td></tr>}
-        </tbody>
-      </table></div>
-      <LoadMore query={history} />
-    </>
+    <div className="overflow-x-auto"><table className="w-full min-w-[760px] text-left">
+      <thead className="bg-table-head"><tr>{cols.map((c) => <th key={c} className="whitespace-nowrap px-6 py-3 text-xs font-normal tracking-wide text-table-label">{c}</th>)}</tr></thead>
+      <tbody>{history.map((h) => (
+        <tr key={h[1]} className="border-t border-border text-sm text-heading">
+          <td className="px-6 py-4"><p className="text-base font-medium">{h[0]}</p><p className="text-xs text-muted-foreground">{h[1]}</p></td>
+          <td className="px-6 py-4">{h[2]}</td><td className="px-6 py-4 font-medium">{h[3]}</td>
+          <td className="px-6 py-4 font-medium text-finance-positive">{h[4]}</td><td className="px-6 py-4"><Badge status={h[5]!} /></td><td className="px-6 py-4">{h[6]}</td>
+        </tr>
+      ))}</tbody>
+    </table></div>
   );
-}
-
-function LoadMore({ query }: { query: { hasNextPage: boolean; isFetchingNextPage: boolean; fetchNextPage: () => unknown } }) {
-  if (!query.hasNextPage) return null;
-  return <div className="flex justify-center border-t border-border px-6 py-4"><Button variant="outline" className="h-10 font-normal" disabled={query.isFetchingNextPage} onClick={() => void query.fetchNextPage()}>{query.isFetchingNextPage ? "Loading…" : "Load more"}</Button></div>;
-}
-
-function useDebounced<T>(value: T, ms = 350) {
-  const [v, setV] = useState(value);
-  useEffect(() => {
-    const t = setTimeout(() => setV(value), ms);
-    return () => clearTimeout(t);
-  }, [value, ms]);
-  return v;
 }
 
 function Ledger() {
   const [search, setSearch] = useState("");
   const [programs, setPrograms] = useState<string[]>([]);
-  const [statuses, setStatuses] = useState<LedgerStatus[]>([]);
-  const debounced = useDebounced(search);
-  const filters: LedgerFilters = useMemo(() => ({ search: debounced, programIds: programs, statuses }), [debounced, programs, statuses]);
-  const ledger = useLedger(filters);
-  const programList = usePrograms();
-  const rows: LedgerEntry[] = ledger.data?.pages.flatMap((p) => p.items) ?? [];
-  const filtering = !!(debounced.trim() || programs.length || statuses.length);
-  const toggle = <T extends string>(value: T, values: T[], setValues: (next: T[]) => void) => setValues(values.includes(value) ? values.filter((v) => v !== value) : [...values, value]);
+  const [statuses, setStatuses] = useState<string[]>([]);
+  const filtered = ledgerEntries.filter((row) => {
+    const query = search.trim().toLowerCase();
+    return (!query || [row.referrer, row.referrerId, row.referee, row.refereeId, row.code, row.program].some((field) => field.toLowerCase().includes(query)))
+      && (programs.length === 0 || programs.includes(row.program)) && (statuses.length === 0 || statuses.includes(row.status));
+  });
+  const exportCsv = () => {
+    const columns = ["Referrer", "Referrer ID", "Referee", "Referee ID", "Code", "Program", "Amount Paid", "Commission", "Status", "Date"];
+    const lines = [columns, ...filtered.map((r) => [r.referrer, r.referrerId, r.referee, r.refereeId, r.code, r.program, String(r.amount), String(r.commission), r.status, r.date])];
+    const csv = lines.map((line) => line.map((cell) => `"${cell.replaceAll('"', '""')}"`).join(",")).join("\r\n");
+    const url = URL.createObjectURL(new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8" }));
+    const link = document.createElement("a"); link.href = url; link.download = "referral-ledger.csv"; link.click(); URL.revokeObjectURL(url);
+  };
+  const toggle = (value: string, values: string[], setValues: (next: string[]) => void) => setValues(values.includes(value) ? values.filter((v) => v !== value) : [...values, value]);
   return <section className="overflow-hidden rounded-lg border border-border bg-card shadow-card">
     <div className="flex flex-wrap items-center gap-3 border-b border-border p-4 sm:px-6">
       <div className="relative w-full sm:max-w-[410px]"><Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" /><Input aria-label="Search referrals" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search by name, code, or program..." className="h-[42px] pl-10 md:text-sm" /></div>
       <div className="flex flex-wrap gap-4 sm:ml-auto">
-        <Popover><PopoverTrigger asChild><Button variant="outline" className="min-w-36 h-[42px] justify-between font-normal">{programs.length ? `${programs.length} Program${programs.length > 1 ? "s" : ""}` : "All Programs"}<ChevronRight className="size-5 rotate-90 text-heading" /></Button></PopoverTrigger><PopoverContent align="start" className="max-h-80 w-64 space-y-3 overflow-y-auto p-3"><p className="text-xs font-semibold">All Programs</p>{programList.isPending && <p className="text-xs text-muted-foreground">Loading programs…</p>}{programList.isError && <p className="text-xs text-red-600">Couldn&apos;t load programs.</p>}{programList.data?.map((p) => <div key={p.id} className="flex items-center gap-2"><Checkbox id={`program-${p.id}`} checked={programs.includes(p.id)} onCheckedChange={() => toggle(p.id, programs, setPrograms)} /><Label htmlFor={`program-${p.id}`} className="cursor-pointer text-xs">{p.title}</Label></div>)}</PopoverContent></Popover>
-        <Popover><PopoverTrigger asChild><Button variant="outline" className="min-w-32 h-[42px] justify-between font-normal">{statuses.length ? `${statuses.length} Status${statuses.length > 1 ? "es" : ""}` : "All Statuses"}<ChevronRight className="size-5 rotate-90 text-heading" /></Button></PopoverTrigger><PopoverContent align="start" className="w-44 space-y-3 p-3"><p className="text-xs font-semibold">All Statuses</p>{LEDGER_STATUSES.map((s) => <div key={s.id} className="flex items-center gap-2"><Checkbox id={`status-${s.id}`} checked={statuses.includes(s.id)} onCheckedChange={() => toggle(s.id, statuses, setStatuses)} /><Label htmlFor={`status-${s.id}`} className="cursor-pointer text-xs">{s.label}</Label></div>)}</PopoverContent></Popover>
-        <Button variant="secondary" className="h-[42px] px-4 text-base font-normal" onClick={() => void download(() => exportLedger(filters), "Ledger")}><Download className="size-4" />Export CSV</Button>
+        <Popover><PopoverTrigger asChild><Button variant="outline" className="min-w-36 h-[42px] justify-between font-normal">{programs.length ? `${programs.length} Program${programs.length > 1 ? "s" : ""}` : "All Programs"}<ChevronRight className="size-5 rotate-90 text-heading" /></Button></PopoverTrigger><PopoverContent align="start" className="w-56 space-y-3 p-3"><p className="text-xs font-semibold">All Programs</p>{ledgerPrograms.map((p) => <div key={p} className="flex items-center gap-2"><Checkbox id={`program-${p}`} checked={programs.includes(p)} onCheckedChange={() => toggle(p, programs, setPrograms)} /><Label htmlFor={`program-${p}`} className="cursor-pointer text-xs">{p}</Label></div>)}</PopoverContent></Popover>
+        <Popover><PopoverTrigger asChild><Button variant="outline" className="min-w-32 h-[42px] justify-between font-normal">{statuses.length ? `${statuses.length} Status${statuses.length > 1 ? "es" : ""}` : "All Statuses"}<ChevronRight className="size-5 rotate-90 text-heading" /></Button></PopoverTrigger><PopoverContent align="start" className="w-44 space-y-3 p-3"><p className="text-xs font-semibold">All Statuses</p>{ledgerStatuses.map((s) => <div key={s} className="flex items-center gap-2"><Checkbox id={`status-${s}`} checked={statuses.includes(s)} onCheckedChange={() => toggle(s, statuses, setStatuses)} /><Label htmlFor={`status-${s}`} className="cursor-pointer text-xs">{s}</Label></div>)}</PopoverContent></Popover>
+        <Button variant="secondary" className="h-[42px] px-4 text-base font-normal" onClick={exportCsv}><Download className="size-4" />Export CSV</Button>
       </div>
     </div>
     <div className="overflow-x-auto"><table className="w-full min-w-[900px] text-left"><thead className="bg-table-head"><tr>{["REFERRER", "REFEREE", "CODE", "PROGRAM", "AMOUNT PAID", "COMMISSION", "STATUS", "DATE"].map((head) => <th key={head} className="whitespace-nowrap px-6 py-5 text-xs font-normal tracking-wide text-table-label">{head}</th>)}</tr></thead><tbody>
-      {rows.map((row) => <tr key={row.id} className="border-t border-border text-sm text-heading">
-        <td className="px-6 py-5"><p className="whitespace-nowrap text-base font-medium">{row.referrer.fullName}</p><p className="text-xs text-muted-foreground">{row.referrer.truncatedUserId}</p></td>
-        <td className="px-6 py-5"><p className="whitespace-nowrap text-base font-medium">{row.referee.fullName}</p><p className="text-xs text-muted-foreground">{row.referee.truncatedUserId}</p></td>
-        <td className="px-6 py-5"><div className="flex items-center gap-1"><span className="rounded bg-slate-100 px-2 py-1 text-sm">{row.referrer.referralCode}</span><Button variant="ghost" size="icon" className="size-7" aria-label={`Copy ${row.referrer.referralCode}`} onClick={() => { void navigator.clipboard?.writeText(row.referrer.referralCode); toast.success("Referral code copied"); }}><Copy className="size-3.5" /></Button></div></td>
-        <td className="px-6 py-5">{row.programTitle}</td><td className="px-6 py-5 font-medium">{money(row.amountPaidMinor, row.currency, row.minorUnit)}</td><td className="px-6 py-5 font-medium text-finance-positive">{money(row.commissionMinor, row.currency, row.minorUnit)}</td>
-        <td className="px-6 py-5"><LedgerStatusPill status={row.ledgerStatus} /></td><td className="px-6 py-5 whitespace-nowrap">{day(row.creditedAt)}</td>
+      {filtered.map((row) => <tr key={row.code} className="border-t border-border text-sm text-heading">
+        <td className="px-6 py-5"><p className="whitespace-nowrap text-base font-medium">{row.referrer}</p><p className="text-xs text-muted-foreground">{row.referrerId}</p></td>
+        <td className="px-6 py-5"><p className="whitespace-nowrap text-base font-medium">{row.referee}</p><p className="text-xs text-muted-foreground">{row.refereeId}</p></td>
+        <td className="px-6 py-5"><div className="flex items-center gap-1"><span className="rounded bg-slate-100 px-2 py-1 text-sm">{row.code}</span><Button variant="ghost" size="icon" className="size-7" aria-label={`Copy ${row.code}`} onClick={() => { navigator.clipboard?.writeText(row.code); toast.success("Referral code copied"); }}><Copy className="size-3.5" /></Button></div></td>
+        <td className="px-6 py-5">{row.program}</td><td className="px-6 py-5 font-medium">{naira(row.amount)}</td><td className="px-6 py-5 font-medium text-finance-positive">{naira(row.commission)}</td>
+        <td className="px-6 py-5"><span className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium ${row.status === "Paid" ? "bg-finance-positive-soft text-finance-positive" : row.status === "Pending" ? "bg-pending/20 text-pending-foreground" : "bg-slate-100 text-heading"}`}>{row.status === "Paid" ? <CheckCircle2 className="size-3" /> : row.status === "No Commission" ? <CircleX className="size-3" /> : <Clock3 className="size-3" />}{row.status}</span></td><td className="px-6 py-5 whitespace-nowrap">{row.date}</td>
       </tr>)}
-      {ledger.data && !rows.length && <tr><td colSpan={8} className="px-6 py-10 text-center text-muted-foreground">{filtering ? "No referrals match your filters." : "No referrals yet."}</td></tr>}
+      {!filtered.length && <tr><td colSpan={8} className="px-6 py-10 text-center text-muted-foreground">No referrals match your filters.</td></tr>}
     </tbody></table></div>
-    {!ledger.data && <QueryNotice query={ledger} label="the referral ledger" />}
-    <LoadMore query={ledger} />
   </section>;
 }
 
-function DetailField({ label, value }: { label: string; value: ReactNode }) {
-  return <div><p className="text-sm text-muted-foreground">{label}</p><p className="text-sm font-medium text-heading">{value ?? "—"}</p></div>;
-}
-
-/** "42 days" since an ISO date. */
-function ageOf(iso: string | null | undefined) {
-  if (!iso) return null;
-  const days = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 86_400_000));
-  return Number.isFinite(days) ? `${days} ${days === 1 ? "day" : "days"}` : null;
-}
-
-const STATUS_NOTE: Partial<Record<Withdrawal["status"], { label: string; className: string }>> = {
-  Approved: { label: "Approved · awaiting transfer", className: "bg-finance-info text-finance-blue" },
-  Disbursing: { label: "Transfer in progress", className: "bg-finance-info text-finance-blue" },
-  Failed: { label: "Transfer failed", className: "bg-red-50 text-red-700" },
+const extra: Record<string, { email: string; phone: string; age: string; prev: number }> = {
+  "STU-1234": { email: "sarah.j@email.com", phone: "+1 (555) 123-4567", age: "42 days", prev: 2 },
+  "STU-5678": { email: "michael.c@email.com", phone: "+1 (555) 987-6543", age: "35 days", prev: 1 },
 };
 
-/** "Approve & Process" for a pending request (approve, then start the transfer), "Process Payout" once approved. */
-function useProcess() {
-  const action = useWithdrawalAction();
-  const run = async (w: Withdrawal) => {
-    const name = w.user?.fullName || w.accountName || "this user";
-    if (w.status === "Pending") {
-      try {
-        await action.mutateAsync({ id: w.id, action: "approve" });
-      } catch (e) {
-        toast.error(`Couldn't approve the withdrawal: ${errorText(e)}`);
-        return false;
-      }
-    }
-    try {
-      await action.mutateAsync({ id: w.id, action: "disburse" });
-      toast.success(`Withdrawal for ${name} approved and sent for transfer`);
-      return true;
-    } catch (e) {
-      toast.error(`${w.status === "Pending" ? "Approved, but the" : "The"} transfer couldn't start: ${errorText(e)}. It stays in the queue as approved.`);
-      return false;
-    }
-  };
-  return { run, pending: action.isPending };
+function DetailField({ label, value }: { label: string; value: ReactNode }) {
+  return <div><p className="text-sm text-muted-foreground">{label}</p><p className="text-sm font-medium text-heading">{value}</p></div>;
 }
 
-function Queue() {
-  const queue = useWithdrawalQueue();
-  const process = useProcess();
-  const reject = useWithdrawalAction();
+function Queue({ rows, onDone }: { rows: Withdrawal[]; onDone: (name: string) => void }) {
   const [confirming, setConfirming] = useState<Withdrawal | null>(null);
-  const [rejecting, setRejecting] = useState<Withdrawal | null>(null);
-  const [reason, setReason] = useState("");
   const [details, setDetails] = useState<Withdrawal | null>(null);
-  const rows = queue.data ?? [];
-  const nameOf = (w: Withdrawal) => w.user?.fullName || w.accountName || "Unknown user";
-
-  const confirmDialog = <Dialog open={!!confirming} onOpenChange={(open) => { if (!open && !process.pending) setConfirming(null); }}><DialogContent className="max-w-md"><DialogHeader><DialogTitle className="text-base text-heading">Confirm Approval</DialogTitle></DialogHeader>{confirming && <><DialogDescription className="text-xs text-foreground">You are about to {confirming.status === "Pending" ? "approve and process" : "process"} a withdrawal of <strong>{money(confirming.amount, confirming.currency, confirming.minorUnit)}</strong> to:</DialogDescription><div className="rounded-md bg-table-head p-4 text-xs"><p className="text-muted-foreground">Bank Account</p><p className="font-semibold text-heading">{confirming.bankName ?? "—"}</p><p>{confirming.accountNumber ?? "—"}</p><p>{confirming.accountName ?? nameOf(confirming)}</p></div><div className="grid grid-cols-2 gap-2"><Button variant="outline" disabled={process.pending} onClick={() => setConfirming(null)}>Cancel</Button><Button className="bg-finance-positive text-primary-foreground hover:bg-finance-positive/90" disabled={process.pending} onClick={async () => { await process.run(confirming); setConfirming(null); setDetails(null); }}>{process.pending ? "Processing…" : <>Confirm &amp; Process</>}</Button></div></>}</DialogContent></Dialog>;
-
-  const rejectDialog = <Dialog open={!!rejecting} onOpenChange={(open) => { if (!open && !reject.isPending) { setRejecting(null); setReason(""); } }}><DialogContent className="max-w-md"><DialogHeader><DialogTitle className="text-base text-heading">Reject Withdrawal</DialogTitle></DialogHeader>{rejecting && <form className="space-y-3" onSubmit={async (e) => { e.preventDefault(); if (!reason.trim()) return; try { await reject.mutateAsync({ id: rejecting.id, action: "reject", note: reason }); toast.success(`Withdrawal for ${nameOf(rejecting)} rejected`); setRejecting(null); setReason(""); setDetails(null); } catch (err) { toast.error(`Couldn't reject the withdrawal: ${errorText(err)}`); } }}><DialogDescription className="text-xs text-foreground">Reject the withdrawal of <strong>{money(rejecting.amount, rejecting.currency, rejecting.minorUnit)}</strong> requested by {nameOf(rejecting)}. The reason is saved with the request.</DialogDescription><Label htmlFor="reject-reason" className="text-sm font-normal text-ink">Reason</Label><textarea id="reject-reason" required value={reason} onChange={(e) => setReason(e.target.value)} rows={3} className="w-full rounded-md border border-input px-3 py-2 text-sm focus:border-primary focus:outline-none" placeholder="e.g. Bank details don't match the account name" /><div className="grid grid-cols-2 gap-2"><Button type="button" variant="outline" disabled={reject.isPending} onClick={() => { setRejecting(null); setReason(""); }}>Cancel</Button><Button type="submit" className="bg-red-600 text-primary-foreground hover:bg-red-700" disabled={reject.isPending || !reason.trim()}>{reject.isPending ? "Rejecting…" : "Reject"}</Button></div></form>}</DialogContent></Dialog>;
-
+  const confirmDialog = <Dialog open={!!confirming} onOpenChange={(open) => { if (!open) setConfirming(null); }}><DialogContent className="max-w-md"><DialogHeader><DialogTitle className="text-base text-heading">Confirm Approval</DialogTitle></DialogHeader>{confirming && <><DialogDescription className="text-xs text-foreground">You are about to approve and process a withdrawal of <strong>{naira(confirming.amount)}</strong> to:</DialogDescription><div className="rounded-md bg-table-head p-4 text-xs"><p className="text-muted-foreground">Bank Account</p><p className="font-semibold text-heading">{confirming.bank}</p><p>{confirming.accountNumber}</p><p>{confirming.name}</p></div><div className="grid grid-cols-2 gap-2"><Button variant="outline" onClick={() => setConfirming(null)}>Cancel</Button><Button className="bg-finance-positive text-primary-foreground hover:bg-finance-positive/90" onClick={() => { onDone(confirming.name); setConfirming(null); setDetails(null); }}>Confirm &amp; Process</Button></div></>}</DialogContent></Dialog>;
   if (details) {
-    const current = rows.find((r) => r.id === details.id) ?? details;
-    return <><WithdrawalDetails w={current} onBack={() => setDetails(null)} onApprove={() => setConfirming(current)} onReject={() => setRejecting(current)} />{confirmDialog}{rejectDialog}</>;
+    const x = extra[details.userId];
+    return (
+      <div className="space-y-8">
+        <div className="flex items-center justify-between"><button onClick={() => setDetails(null)} className="flex items-center gap-1 text-base text-heading hover:underline"><ArrowLeft className="size-4" />Back</button><span className="rounded-full bg-pending/20 px-4 py-2 text-sm font-medium text-pending-foreground">Pending</span></div>
+        <div className="grid gap-6 md:grid-cols-3">
+          <div className="space-y-4 rounded-lg border border-border bg-card p-6 shadow-card"><div className="flex items-center gap-3"><span className="grid size-12 place-items-center rounded-full bg-finance-blue text-base font-bold text-primary-foreground">{details.name.split(" ").map((n) => n[0]).join("")}</span><div><p className="text-lg font-semibold text-heading">{details.name}</p><p className="text-sm text-muted-foreground">{details.userId}</p></div></div><DetailField label="Email" value={x?.email} /><DetailField label="Phone" value={x?.phone} /><DetailField label="Account Age" value={x?.age} /><DetailField label="Previous Withdrawals" value={x?.prev} /></div>
+          <div className="space-y-4 rounded-lg border border-border bg-card p-6 shadow-card"><p className="flex items-center gap-2 text-lg font-semibold text-heading"><DollarSign className="size-5 text-finance-positive" />Withdrawal Details</p><div><p className="text-sm text-muted-foreground">Amount Requested</p><p className="text-2xl font-bold text-heading">{naira(details.amount)}</p></div><DetailField label="Requested On" value={details.requested} /><DetailField label="Successful Referrals" value={`${details.referrals} conversions`} /></div>
+          <div className="space-y-4 rounded-lg border border-border bg-card p-6 shadow-card"><p className="flex items-center gap-2 text-lg font-semibold text-heading"><WalletCards className="size-5 text-purple-600" />Bank Account</p><DetailField label="Bank Name" value={details.bank} /><DetailField label="Account Number" value={details.accountNumber} /><DetailField label="Account Name" value={details.name} /></div>
+        </div>
+        <Button className="h-11 w-full bg-finance-positive text-base font-normal text-primary-foreground hover:bg-finance-positive/90" onClick={() => setConfirming(details)}><CheckCircle2 className="size-4" />Approve &amp; Process Withdrawal</Button>
+        {confirmDialog}
+      </div>
+    );
   }
   return (
     <div className="space-y-6">
-        {!queue.data && <div className="rounded-lg border border-border bg-card"><QueryNotice query={queue} label="withdrawal requests" /></div>}
-        {queue.data && rows.length === 0 && <p className="rounded-lg border border-border bg-card py-10 text-center text-sm text-muted-foreground">No pending withdrawal requests</p>}
-        {rows.map((r) => <QueueCard key={r.id} w={r} onApprove={() => setConfirming(r)} onReject={() => setRejecting(r)} onDetails={() => setDetails(r)} />)}
+        {rows.length === 0 && <p className="rounded-lg border border-border bg-card py-10 text-center text-sm text-muted-foreground">No pending withdrawal requests</p>}
+        {rows.map((r) => (
+          <article key={r.userId} className="overflow-hidden rounded-lg border border-border bg-card shadow-card">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-table-head px-6 py-5"><div className="flex items-center gap-3"><span className="grid size-12 shrink-0 place-items-center rounded-full bg-finance-blue text-base font-bold text-primary-foreground">{r.name.split(" ").map((n) => n[0]).join("")}</span><div><p className="text-base font-semibold text-heading">{r.name}</p><p className="text-sm text-muted-foreground">User ID: {r.userId}</p></div></div><div className="text-right"><p className="text-2xl font-bold text-heading">{naira(r.amount)}</p><p className="text-sm text-muted-foreground">{r.referrals} successful referrals</p></div></div>
+            <div className="grid gap-4 px-6 pt-5 sm:grid-cols-2"><div className="rounded-lg bg-table-head px-4 py-3"><p className="text-xs text-muted-foreground">Requested</p><p className="text-sm font-medium text-heading">{r.requested}</p></div><div className="rounded-lg bg-table-head px-4 py-3"><p className="text-xs text-muted-foreground">Bank Account</p><p className="text-sm font-medium text-heading">{r.account}</p></div></div>
+            <div className="flex flex-wrap justify-end gap-3 px-6 py-5"><Button className="h-12 px-6 text-base font-normal bg-finance-positive text-primary-foreground hover:bg-finance-positive/90" onClick={() => setConfirming(r)}><CheckCircle2 className="size-4" />Approve &amp; Process</Button><Button variant="outline" className="h-12 px-6 text-base font-normal" onClick={() => setDetails(r)}>View Details</Button></div>
+          </article>
+        ))}
       {confirmDialog}
-      {rejectDialog}
-    </div>
-  );
-}
-
-function QueueCard({ w, onApprove, onReject, onDetails }: { w: Withdrawal; onApprove: () => void; onReject: () => void; onDetails: () => void }) {
-  const referrer = useReferrer(w.userId);
-  const name = w.user?.fullName || w.accountName || "Unknown user";
-  const note = STATUS_NOTE[w.status];
-  const conversions = referrer.data?.paidConversions;
-  return (
-    <article className="overflow-hidden rounded-lg border border-border bg-card shadow-card">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-table-head px-6 py-5"><div className="flex items-center gap-3"><span className="grid size-12 shrink-0 place-items-center rounded-full bg-finance-blue text-base font-bold text-primary-foreground">{initialsOf(name)}</span><div><p className="flex flex-wrap items-center gap-2 text-base font-semibold text-heading">{name}{note && <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${note.className}`}>{note.label}</span>}</p><p className="text-sm text-muted-foreground">User ID: {w.userId.slice(0, 8)}</p></div></div><div className="text-right"><p className="text-2xl font-bold text-heading">{money(w.amount, w.currency, w.minorUnit)}</p><p className="text-sm text-muted-foreground">{conversions === undefined ? (referrer.isPending ? "…" : (w.user?.userType ?? "")) : `${conversions} successful ${conversions === 1 ? "referral" : "referrals"}`}</p></div></div>
-      <div className="grid gap-4 px-6 pt-5 sm:grid-cols-2"><div className="rounded-lg bg-table-head px-4 py-3"><p className="text-xs text-muted-foreground">Requested</p><p className="text-sm font-medium text-heading">{dayTime(w.createdAt)}</p></div><div className="rounded-lg bg-table-head px-4 py-3"><p className="text-xs text-muted-foreground">Bank Account</p><p className="text-sm font-medium text-heading">{masked(w.accountNumber)}{w.bankName ? ` · ${w.bankName}` : ""}</p></div></div>
-      <div className="flex flex-wrap justify-end gap-3 px-6 py-5">
-        {w.status !== "Disbursing" && <Button className="h-12 px-6 text-base font-normal bg-finance-positive text-primary-foreground hover:bg-finance-positive/90" onClick={onApprove}><CheckCircle2 className="size-4" />{w.status === "Pending" ? <>Approve &amp; Process</> : w.status === "Failed" ? "Retry Payout" : "Process Payout"}</Button>}
-        {w.status === "Pending" && <Button variant="outline" className="h-12 px-6 text-base font-normal text-red-600" onClick={onReject}><CircleX className="size-4" />Reject</Button>}
-        <Button variant="outline" className="h-12 px-6 text-base font-normal" onClick={onDetails}>View Details</Button>
-      </div>
-    </article>
-  );
-}
-
-function WithdrawalDetails({ w, onBack, onApprove, onReject }: { w: Withdrawal; onBack: () => void; onApprove: () => void; onReject: () => void }) {
-  const detail = useWithdrawal(w.id);
-  const referrer = useReferrer(w.userId);
-  const d = detail.data;
-  const name = d?.user.fullName || w.user?.fullName || w.accountName || "Unknown user";
-  const statusLabel = STATUS_NOTE[w.status]?.label ?? w.status;
-  return (
-    <div className="space-y-8">
-      <div className="flex items-center justify-between"><button onClick={onBack} className="flex items-center gap-1 text-base text-heading hover:underline"><ArrowLeft className="size-4" />Back</button><span className="rounded-full bg-pending/20 px-4 py-2 text-sm font-medium text-pending-foreground">{statusLabel}</span></div>
-      {detail.isError && <div className="rounded-lg border border-border bg-card"><QueryNotice query={detail} label="the withdrawal" /></div>}
-      <div className="grid gap-6 md:grid-cols-3">
-        <div className="space-y-4 rounded-lg border border-border bg-card p-6 shadow-card"><div className="flex items-center gap-3"><span className="grid size-12 place-items-center rounded-full bg-finance-blue text-base font-bold text-primary-foreground">{initialsOf(name)}</span><div><p className="text-lg font-semibold text-heading">{name}</p><p className="text-sm text-muted-foreground">{w.userId.slice(0, 8)}{d?.user.userType ? ` · ${d.user.userType}` : ""}</p></div></div><DetailField label="Email" value={d?.user.email ?? w.user?.email} /><DetailField label="Phone" value={d?.user.phoneNumber ?? w.user?.phoneNumber} /><DetailField label="Account Age" value={ageOf(w.user?.createdAt ?? referrer.data?.memberSince)} /><DetailField label="Previous Withdrawals" value={d ? d.previousWithdrawalCount : detail.isPending ? "…" : null} /></div>
-        <div className="space-y-4 rounded-lg border border-border bg-card p-6 shadow-card"><p className="flex items-center gap-2 text-lg font-semibold text-heading"><DollarSign className="size-5 text-finance-positive" />Withdrawal Details</p><div><p className="text-sm text-muted-foreground">Amount Requested</p><p className="text-2xl font-bold text-heading">{money(w.amount, w.currency, w.minorUnit)}</p></div><DetailField label="Requested On" value={dayTime(w.createdAt)} /><DetailField label="Successful Referrals" value={referrer.data ? `${referrer.data.paidConversions} conversions` : referrer.isPending ? "…" : null} />{w.note && <DetailField label="Note from requester" value={w.note} />}</div>
-        <div className="space-y-4 rounded-lg border border-border bg-card p-6 shadow-card"><p className="flex items-center gap-2 text-lg font-semibold text-heading"><WalletCards className="size-5 text-purple-600" />Bank Account</p><DetailField label="Bank Name" value={w.bankName} /><DetailField label="Account Number" value={w.accountNumber} /><DetailField label="Account Name" value={w.accountName} /></div>
-      </div>
-      {w.status !== "Disbursing" && <Button className="h-11 w-full bg-finance-positive text-base font-normal text-primary-foreground hover:bg-finance-positive/90" onClick={onApprove}><CheckCircle2 className="size-4" />{w.status === "Pending" ? <>Approve &amp; Process Withdrawal</> : w.status === "Failed" ? "Retry Payout" : "Process Payout"}</Button>}
-      {w.status === "Pending" && <Button variant="outline" className="h-11 w-full text-base font-normal text-red-600" onClick={onReject}><CircleX className="size-4" />Reject Withdrawal</Button>}
     </div>
   );
 }
 
 function Settings() {
-  const settings = useReferralSettings();
-  const save = useSaveReferralSettings();
-  const [draft, setDraft] = useState<string | null>(null);
-  const rate = draft ?? (settings.data ? String(settings.data.rewardPercent) : "");
+  const [rate, setRate] = useState("15");
   const n = Number(rate) || 0;
   return (
     <Card title="Global Reward Configuration" divider={false}>
-      {!settings.data ? <QueryNotice query={settings} label="commission settings" /> : (
-      <form noValidate className="grid gap-2 p-6" onSubmit={async (e) => {
-        e.preventDefault();
-        if (rate.trim() === "" || !Number.isFinite(Number(rate)) || n < 0 || n > 100) { toast.error("Enter a rate between 0 and 100."); return; }
-        try {
-          const saved = await save.mutateAsync(n);
-          setDraft(null);
-          toast.success(`Global reward rate set to ${saved.rewardPercent}%`);
-        } catch (err) {
-          toast.error(`Couldn't save the reward rate: ${errorText(err)}`);
-        }
-      }}>
+      <form className="grid gap-2 p-6" onSubmit={(e) => { e.preventDefault(); if (!rate || n < 0 || n > 100) { toast.error("Enter a rate between 0 and 100."); return; } toast.success(`Global reward rate set to ${n}%`); }}>
         <Label htmlFor="rate" className="text-sm font-normal text-ink">Global Reward Rate (%)</Label>
-        <Input id="rate" type="number" min={0} max={100} step="any" value={rate} onChange={(e) => setDraft(e.target.value)} className="h-10 px-4 md:text-base" />
-        <p className="text-xs text-muted-foreground">Example: If a referred student pays ₦100,000 and rate is {n}%, referrer earns {money(100000 * n, "NGN", 100)}</p>
-        {settings.data.updatedAt && <p className="text-xs text-muted-foreground">Last updated {dayTime(settings.data.updatedAt)}</p>}
-        <Button type="submit" disabled={save.isPending} className="mt-4 h-12 w-full bg-brand text-base font-normal text-primary-foreground hover:bg-brand/90">{save.isPending ? "Saving…" : "Save Settings"}</Button>
+        <Input id="rate" type="number" min={0} max={100} value={rate} onChange={(e) => setRate(e.target.value)} className="h-10 px-4 md:text-base" />
+        <p className="text-xs text-muted-foreground">Example: If a referred student pays ₦100,000 and rate is {n}%, referrer earns {naira((100000 * n) / 100)}</p>
+        <Button type="submit" className="mt-4 h-12 w-full bg-brand text-base font-normal text-primary-foreground hover:bg-brand/90">Save Settings</Button>
       </form>
-      )}
     </Card>
   );
 }
 
-function ReferrerDetail({ userId, onBack }: { userId: string; onBack: () => void }) {
-  const referrer = useReferrer(userId);
-  const performance = useReferrerPerformance(userId);
-  const balances = usePayoutSummary(userId);
-  const withdrawals = useUserWithdrawals(userId);
-  const reset = useResetCode(userId);
-  const [confirmReset, setConfirmReset] = useState(false);
-  const r = referrer.data;
-  const b = balances.data;
-  const paidOut = (withdrawals.data?.pages.flatMap((p) => p.items) ?? []);
-  const bal = (minor: number | undefined) => (balances.isPending ? "…" : balances.isError ? "—" : money(minor, b?.currency, b?.minorUnit));
-  const balCompact = (minor: number | undefined) => (balances.isPending ? "…" : balances.isError ? "—" : compactMoney(minor, b?.currency, b?.minorUnit));
+function ReferrerDetail({ referrer, onBack }: { referrer: Referrer; onBack: () => void }) {
+  const [code, setCode] = useState(referrer.code);
+  const initials = referrer.name.replace("Dr. ", "").split(" ").map((p) => p[0]).join("").slice(0, 2);
+  const link = `https://angt.hub/join/${code.toLowerCase()}`;
   return (
     <div className="space-y-8">
       <div className="flex items-center justify-between">
         <button onClick={onBack} className="flex items-center gap-1 text-base text-heading hover:underline"><ArrowLeft className="size-4" /> Back</button>
-        <Button className="h-11 px-4 font-normal" disabled={!r} onClick={() => r && void download(() => exportReferrer(userId, r.referralCode), "Report")}><Download /> Export Report</Button>
+        <Button className="h-11 px-4 font-normal" onClick={() => toast.success("Report exported")}><Download /> Export Report</Button>
       </div>
-      {!r ? <section className="rounded-lg border border-border bg-card"><QueryNotice query={referrer} label="the referrer" /></section> : (
       <section className="rounded-lg bg-brand p-6 text-primary-foreground">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex items-center gap-4">
-            <span className="grid size-20 place-items-center rounded-full bg-background text-[28px] font-bold text-heading">{initialsOf(r.fullName)}</span>
-            <div><p className="text-2xl font-bold">{r.fullName}</p><p className="text-base opacity-90">{r.userType}{r.memberSince ? ` • Member since ${new Date(r.memberSince).toLocaleDateString("en-US")}` : ""}</p><p className="text-sm opacity-80">{r.email}</p></div>
+            <span className="grid size-20 place-items-center rounded-full bg-background text-[28px] font-bold text-heading">{initials}</span>
+            <div><p className="text-2xl font-bold">{referrer.name}</p><p className="text-base opacity-90">{referrer.type} • Member since 1/15/2024</p><p className="text-sm opacity-80">{referrer.email}</p></div>
           </div>
-          <div className="text-right"><p className="text-sm opacity-80">Total Earnings</p><p className="text-[32px] font-bold leading-10">{money(r.totalEarnedMinor)}</p></div>
+          <div className="text-right"><p className="text-sm opacity-80">Total Earnings</p><p className="text-[32px] font-bold leading-10">{referrer.earnings}</p></div>
         </div>
         <div className="mt-6 rounded-lg bg-background p-6 text-foreground">
           <div className="mb-3 flex items-center justify-between"><p className="text-lg font-semibold text-heading">Unique Referral Code</p>
-            <button className="inline-flex items-center gap-1 text-sm font-medium disabled:opacity-50" disabled={reset.isPending} onClick={() => setConfirmReset(true)}><RefreshCcw className="size-3.5" /> {reset.isPending ? "Resetting…" : "Reset Code"}</button>
+            <button className="inline-flex items-center gap-1 text-sm font-medium" onClick={() => { const c = `${referrer.name.replace("Dr. ", "").split(" ")[0]!.toUpperCase()}${Math.floor(1000 + Math.random() * 9000)}`; setCode(c); toast.success("Referral code reset"); }}><RefreshCcw className="size-3.5" /> Reset Code</button>
           </div>
-          <div className="flex items-center gap-3"><Input readOnly aria-label="Referral code" value={r.referralCode} className="h-10 px-4 text-lg font-medium text-primary md:text-lg" />
-            <button className="inline-flex items-center gap-1 px-2 text-base font-medium text-accent" onClick={() => { void navigator.clipboard?.writeText(r.referralCode); toast.success("Referral code copied"); }}><Copy className="size-4" /> Copy</button>
+          <div className="flex items-center gap-3"><Input readOnly value={code} className="h-10 px-4 text-lg font-medium text-primary md:text-lg" />
+            <button className="inline-flex items-center gap-1 px-2 text-base font-medium text-accent" onClick={() => { navigator.clipboard?.writeText(code); toast.success("Referral code copied"); }}><Copy className="size-4" /> Copy</button>
           </div>
-          <p className="mt-3 flex items-center gap-1.5 break-all text-sm text-muted-foreground"><Link2 className="size-4 shrink-0" />{r.shareUrl}</p>
+          <p className="mt-3 flex items-center gap-1.5 text-sm text-muted-foreground"><Link2 className="size-4" />{link}</p>
         </div>
       </section>
-      )}
       <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat label="Link Clicks" value={r ? r.linkClicks.toLocaleString("en-NG") : "…"} note="Total link visits" icon={<TrendingUp className="size-5 text-finance-blue" />} />
-        <Stat label="Referrals" value={r ? String(r.referrals) : "…"} note={r ? `${r.paidConversions} paid conversions` : " "} icon={<Users className="size-5 text-finance-purple" />} />
-        <Stat label="Conversion Rate" value={r ? `${+r.conversionRate.toFixed(1)}%` : "…"} note="Paid conversions per referral" icon={<Award className="size-5 text-finance-positive" />} />
-        <Stat label="Available Balance" value={balCompact(b?.availableBalanceMinor)} note="Ready for withdrawal" icon={<DollarSign className="size-5 text-finance-orange" />} />
+        <Stat label="Link Clicks" value="145" note="Total link visits" icon={<TrendingUp className="size-5 text-finance-blue" />} />
+        <Stat label="Referrals" value={String(referrer.referrals)} note={`${referrer.paid} paid conversions`} icon={<Users className="size-5 text-finance-purple" />} />
+        <Stat label="Conversion Rate" value="91.7%" note="Above platform avg" icon={<Award className="size-5 text-finance-positive" />} />
+        <Stat label="Available Balance" value="₦198K" note="Ready for withdrawal" icon={<DollarSign className="size-5 text-finance-orange" />} />
       </div>
       <Card title="Referral Performance Over Time" divider={false}>
-        {performance.data ? <GrowthChart rows={growthRows(performance.data.points)} lines={[{ key: "a", name: "Referrals", color: "#16a36a" }]} /> : <QueryNotice query={performance} label="performance" />}
+        <div className="h-[300px] px-6 py-4"><ResponsiveContainer width="100%" height="100%">
+          <LineChart data={perf} margin={{ top: 8, right: 12, left: -20, bottom: 0 }}>
+            <CartesianGrid stroke="#e2e8f0" strokeDasharray="3 3" />
+            <XAxis dataKey="m" tick={{ fontSize: 12, fill: "#64748b" }} />
+            <YAxis domain={[0, 12]} ticks={[0, 3, 6, 9, 12]} tick={{ fontSize: 12, fill: "#64748b" }} />
+            <Tooltip contentStyle={{ fontSize: 11, borderRadius: 6 }} />
+            <Line dataKey="v" name="Referrals" type="monotone" stroke="#16a36a" strokeWidth={2} dot={{ r: 3, fill: "#ffffff" }} isAnimationActive={false} />
+          </LineChart>
+        </ResponsiveContainer></div>
       </Card>
       <div className="grid gap-6 md:grid-cols-3">
-        <article className="rounded-lg border border-border bg-card p-6 shadow-card"><div className="flex justify-between"><p className="text-lg font-semibold text-heading">Available Balance</p><CheckCircle2 className="size-5 text-finance-positive" /></div><p className="mt-3 text-[28px] font-bold leading-9 text-finance-positive">{bal(b?.availableBalanceMinor)}</p><p className="text-sm text-muted-foreground">Ready for withdrawal</p></article>
-        <article className="rounded-lg border border-border bg-card p-6 shadow-card"><div className="flex justify-between"><p className="text-lg font-semibold text-heading">Pending Balance</p><Clock3 className="size-5 text-finance-orange" /></div><p className="mt-3 text-[28px] font-bold leading-9 text-finance-orange">{bal(b?.pendingBalanceMinor)}</p><p className="text-sm text-muted-foreground">Not yet available to withdraw</p></article>
-        <article className="rounded-lg border border-border bg-card p-6 shadow-card"><div className="flex justify-between"><p className="text-lg font-semibold text-heading">Total Withdrawn</p><Download className="size-5 text-muted-foreground" /></div><p className="mt-3 text-[28px] font-bold leading-9 text-heading">{bal(b?.totalWithdrawnMinor)}</p><p className="text-sm text-muted-foreground">{b ? `${b.disbursedWithdrawalCount} ${b.disbursedWithdrawalCount === 1 ? "transaction" : "transactions"}` : " "}</p></article>
+        <article className="rounded-lg border border-border bg-card p-6 shadow-card"><div className="flex justify-between"><p className="text-lg font-semibold text-heading">Available Balance</p><CheckCircle2 className="size-5 text-finance-positive" /></div><p className="mt-3 text-[28px] font-bold leading-9 text-finance-positive">₦198,000</p><p className="text-sm text-muted-foreground">Ready for withdrawal</p><Button className="mt-4 h-9 w-3/4 bg-finance-positive text-base font-normal hover:bg-finance-positive/90" onClick={() => toast.success("Withdrawal processed")}>Process Withdrawal</Button></article>
+        <article className="rounded-lg border border-border bg-card p-6 shadow-card"><div className="flex justify-between"><p className="text-lg font-semibold text-heading">Pending Balance</p><Clock3 className="size-5 text-finance-orange" /></div><p className="mt-3 text-[28px] font-bold leading-9 text-finance-orange">₦132,000</p><p className="text-sm text-muted-foreground">In lock-in period</p><p className="mt-4 text-xs text-muted-foreground">Avg. 19 days until release</p></article>
+        <article className="rounded-lg border border-border bg-card p-6 shadow-card"><div className="flex justify-between"><p className="text-lg font-semibold text-heading">Total Withdrawn</p><Download className="size-5 text-muted-foreground" /></div><p className="mt-3 text-[28px] font-bold leading-9 text-heading">₦99,000</p><p className="text-sm text-muted-foreground">2 transactions</p></article>
       </div>
-      <Card title={`Referral History${r ? ` (${r.paidConversions})` : ""}`}><HistoryTable userId={userId} /></Card>
-      <Card title={`Withdrawal History${withdrawals.data ? ` (${paidOut.length}${withdrawals.hasNextPage ? "+" : ""})` : ""}`}>
+      <Card title="Referral History (5)"><HistoryTable /></Card>
+      <Card title="Withdrawal History (2)">
         <div className="space-y-3 p-6">
-          {!withdrawals.data && <QueryNotice query={withdrawals} label="withdrawal history" />}
-          {withdrawals.data && paidOut.length === 0 && <Notice>No withdrawals yet.</Notice>}
-          {paidOut.map((w) => {
-            const done = w.status === "Disbursed";
-            const bad = w.status === "Rejected" || w.status === "Failed";
-            return (
-              <div key={w.id} className="flex items-center gap-4 rounded-lg bg-table-head px-4 py-4">
-                <span className={`grid size-10 place-items-center rounded-full ${done ? "bg-finance-positive-soft" : "bg-slate-100"}`}><Download className={`size-5 ${done ? "text-finance-positive" : "text-muted-foreground"}`} /></span>
-                <div className="flex-1"><p className="text-base font-semibold text-heading">{money(w.amountMinor, w.currency, w.minorUnit)}</p><p className="text-sm text-muted-foreground">{w.accountNumberMasked ? `****${w.accountNumberMasked.slice(-4)}` : "—"} · {dayTime(w.disbursedAt ?? w.requestedAt)}</p></div>
-                <span className={`rounded-full px-3 py-1 text-sm font-medium ${done ? "bg-finance-positive-soft text-finance-positive" : bad ? "bg-red-50 text-red-700" : "bg-pending/20 text-pending-foreground"}`}>{done ? "Completed" : w.status}</span>
-              </div>
-            );
-          })}
+          {[["₦45,000", "2024-02-28 14:30"], ["₦54,000", "2024-03-15 10:20"]].map(([amt, d]) => (
+            <div key={d} className="flex items-center gap-4 rounded-lg bg-table-head px-4 py-4">
+              <span className="grid size-10 place-items-center rounded-full bg-finance-positive-soft"><Download className="size-5 text-finance-positive" /></span>
+              <div className="flex-1"><p className="text-base font-semibold text-heading">{amt}</p><p className="text-sm text-muted-foreground">****5678 · {d}</p></div>
+              <span className="rounded-full bg-finance-positive-soft px-3 py-1 text-sm font-medium text-finance-positive">Completed</span>
+            </div>
+          ))}
         </div>
-        <LoadMore query={withdrawals} />
       </Card>
-      <Dialog open={confirmReset} onOpenChange={(open) => { if (!reset.isPending) setConfirmReset(open); }}>
-        <DialogContent className="max-w-md">
-          <DialogHeader><DialogTitle className="text-base text-heading">Reset referral code?</DialogTitle></DialogHeader>
-          <DialogDescription className="text-xs text-foreground">{r?.fullName ?? "This referrer"} gets a new code and link. Links already shared with the old code ({r?.referralCode}) will stop crediting them.</DialogDescription>
-          <div className="grid grid-cols-2 gap-2">
-            <Button variant="outline" disabled={reset.isPending} onClick={() => setConfirmReset(false)}>Cancel</Button>
-            <Button disabled={reset.isPending} onClick={async () => { try { const next = await reset.mutateAsync(); toast.success(`Referral code reset to ${next.referralCode}`); setConfirmReset(false); } catch (e) { toast.error(`Couldn't reset the code: ${errorText(e)}`); } }}>{reset.isPending ? "Resetting…" : "Reset Code"}</Button>
-          </div>
-        </DialogContent>
-      </Dialog>
     </div>
   );
 }

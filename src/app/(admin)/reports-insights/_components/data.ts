@@ -1,132 +1,106 @@
-/**
- * Reports & Insights content, as shown in the Figma frames.
- * Chart values were read from the chart geometry in the design.
- * Replace with API calls once the backend is available.
- */
-import type { Datum, Slice } from "./Charts";
+/** Reports & Insights UI types. The data comes from `api.ts`. */
 
-export const kpis = {
-  revenueYtd: { value: "$342,800", note: "+24% from last year" },
-  revenueMtd: { value: "$342,800", note: "+24% from last year" },
-  platformGrowth: { value: "+137%", note: "Student enrollment" },
-  completionRate: { value: "72%", note: "+8% improvement" },
+export type Money = { amount: number; currency: string };
+
+/** Reporting period the summaries cover. Default `this_month`. */
+export type RangeId = "this_month" | "last_30d" | "last_90d";
+
+export const RANGES: { id: RangeId; label: string }[] = [
+  { id: "this_month", label: "This month" },
+  { id: "last_30d", label: "Last 30 days" },
+  { id: "last_90d", label: "Last 90 days" },
+];
+
+/* Overview (KPI cards) */
+
+export type Overview = {
+  revenueYtd: Money;
+  /** Percent vs. the same period last year; null when there's nothing to compare. */
+  revenueYtdChange: number | null;
+  revenueMtd: Money;
+  revenueMtdChange: number | null;
+  enrollmentGrowth: number | null;
+  enrollmentLabel: string;
+  completionRate: number | null;
+  completionRateChange: number | null;
 };
 
 /* Financial report */
 
-export const financialTiles = {
-  totalRevenue: { value: "$417,950", caption: "From all programs" },
-  highestRevenue: { value: "$122,500", caption: "Full-Stack Development" },
-  avgRevenuePerStudent: { value: "$500", caption: "Platform average" },
-  bestValue: { value: "Data Science", caption: "$600/student avg" },
+export type CostKey = "platformFees" | "mentorPayouts" | "referralCosts";
+
+export const COSTS: { key: CostKey; label: string; color: string }[] = [
+  { key: "platformFees", label: "Platform Fees", color: "#3b82f6" },
+  { key: "mentorPayouts", label: "Mentor Payouts", color: "#ef4444" },
+  { key: "referralCosts", label: "Referral Costs", color: "#f59e0b" },
+];
+
+export type FinancialSummary = {
+  totalRevenue: Money;
+  highestRevenue: { program: string; revenue: Money } | null;
+  avgRevenuePerStudent: Money;
+  bestValue: { program: string; perStudent: Money } | null;
+  costs: Record<CostKey, Money>;
+  netOperatingIncome: Money;
 };
 
-export type BreakdownItem = Slice & { amount: string };
-
-export const financialBreakdown: BreakdownItem[] = [
-  { label: "Platform Fees", value: 42, amount: "$12,400", color: "#3b82f6" },
-  { label: "Mentor Payouts", value: 30, amount: "$8,900", color: "#ef4444" },
-  { label: "Referral Costs", value: 11, amount: "$3,200", color: "#f59e0b" },
-];
-
-export const financialSummary = [
-  { label: "Total platform fees collected:", value: "$12,400" },
-  { label: "Total mentor payouts:", value: "$8,900" },
-  { label: "Net operating income:", value: "$-1,500", note: "(Investment phase)" },
-];
-
-export const revenueByProgram: Datum[] = [
-  { label: "Data Science", value: 122500 },
-  { label: "Full Stack", value: 118800 },
-  { label: "UI/UX Design", value: 58450 },
-  { label: "Graphics Design", value: 73700 },
-  { label: "Front end", value: 44500 },
-];
+export type ProgramRevenue = {
+  id: string;
+  program: string;
+  revenue: Money;
+  students: number;
+  perStudent: Money;
+};
 
 /* Student success report */
 
-export const studentTiles = {
-  enrolled: { value: "833", caption: "Across all programs" },
-  completed: { value: "644", caption: "77.3% overall rate" },
-  inProgress: { value: "134", caption: "Currently active" },
-  droppedOut: { value: "55", caption: "6.6% dropout rate" },
+export type StudentSummary = {
+  enrolled: number;
+  completed: number;
+  inProgress: number;
+  dropped: number;
+  completionRate: number | null;
+  dropoutRate: number | null;
 };
 
-export const completionByProgram: Datum[] = [
-  { label: "Data Science", value: 67 },
-  { label: "Full Stack", value: 70 },
-  { label: "UI/UX Design", value: 75 },
-  { label: "Graphics Design", value: 61 },
-  { label: "Front end", value: 66 },
-];
-
-export const completionTrend: Datum[] = [
-  { label: "Jan", value: 68 },
-  { label: "Feb", value: 71 },
-  { label: "Mar", value: 69 },
-  { label: "Apr", value: 73 },
-  { label: "May", value: 75 },
-  { label: "Jun", value: 78 },
-];
-
 export type ProgramRow = {
+  id: string;
   program: string;
   enrolled: number;
   completed: number;
   inProgress: number;
   dropped: number;
-  completionRate: string;
-  avgDuration: string;
+  completionRate: number | null;
+  avgDurationMonths: number | null;
 };
 
-export const programRows: ProgramRow[] = [
-  { program: "Full-Stack Development", enrolled: 245, completed: 187, inProgress: 42, dropped: 16, completionRate: "76.3%", avgDuration: "6.2 months" },
-  { program: "Data Science", enrolled: 198, completed: 156, inProgress: 28, dropped: 14, completionRate: "78.8%", avgDuration: "7.1 months" },
-  { program: "UI/UX Design", enrolled: 167, completed: 142, inProgress: 18, dropped: 7, completionRate: "85%", avgDuration: "4 months" },
-  { program: "Mobile Development", enrolled: 134, completed: 92, inProgress: 31, dropped: 11, completionRate: "68.7%", avgDuration: "8.3 months" },
-  { program: "DevOps", enrolled: 89, completed: 67, inProgress: 15, dropped: 7, completionRate: "75.3%", avgDuration: "5.9 months" },
-];
+/** One month of the completion trend; `rate` is null when no cohort finished that month. */
+export type TrendPoint = { month: string; rate: number | null };
 
 /* Mentor response rate report */
 
-export const mentorTiles = {
-  avgResponseTime: { value: "3.2 hrs", caption: "Across all mentors" },
-  avgResponseRate: { value: "90.4%", caption: "568 of 628 queries" },
-  pendingQueries: { value: "48", caption: "Awaiting response" },
-  totalQueries: { value: "628", caption: "This month" },
-};
-
 export type MentorStatus = "Excellent" | "Good" | "Needs Attention";
 
-export type MentorRow = {
-  mentor: string;
-  program: string;
-  /** Percent. */
-  responseRate: number;
-  avgResponseTime: string;
-  status: MentorStatus;
+export type MentorSummary = {
+  avgResponseHours: number | null;
+  responseRate: number | null;
+  answered: number;
+  pending: number;
+  total: number;
 };
 
-export const mentorRows: MentorRow[] = [
-  { mentor: "James Wilson", program: "Full-Stack Development", responseRate: 98, avgResponseTime: "2.3 hrs", status: "Excellent" },
-  { mentor: "Maria Garcia", program: "Data Science", responseRate: 95, avgResponseTime: "1.8 hrs", status: "Excellent" },
-  { mentor: "Sarah Chen", program: "UI/UX Design", responseRate: 89, avgResponseTime: "4.2 hrs", status: "Good" },
-  { mentor: "Ahmed Hassan", program: "Mobile Development", responseRate: 92, avgResponseTime: "3.1 hrs", status: "Good" },
-  { mentor: "Emily Rodriguez", program: "DevOps", responseRate: 78, avgResponseTime: "5.5 hrs", status: "Needs Attention" },
-];
+export type MentorRow = {
+  id: string;
+  mentor: string;
+  program: string | null;
+  responseRate: number | null;
+  avgResponseHours: number | null;
+  answered: number;
+  pending: number;
+  total: number;
+  /** Null when the mentor had no queries in the period. */
+  status: MentorStatus | null;
+};
 
-/** The chart plots the same response rates as the table. */
-export const responseRateByMentor: Datum[] = mentorRows.map((m) => ({
-  label: m.mentor,
-  value: m.responseRate,
-}));
-
-export const responseTimeByDay: Datum[] = [
-  { label: "Mon", value: 2.8 },
-  { label: "Tue", value: 3.2 },
-  { label: "Wed", value: 2.5 },
-  { label: "Thu", value: 3.8 },
-  { label: "Fri", value: 4.2 },
-  { label: "Sat", value: 5.1 },
-  { label: "Sun", value: 6.3 },
-];
+/** Average response time for one day of the selected period. */
+export type ResponseDay = { date: Date; avgResponseHours: number | null; samples: number };

@@ -28,8 +28,7 @@ next-env.d.ts
 !.vscode/extensions.json
 .idea
 
-# Playwright
-/test-results/
-/playwright-report/
-/blob-report/
-/playwright/.cache/
+# Local notes for the team lead — not in the repo
+docs/
+claude.md
+CLAUDE.md

@@ -23,15 +23,19 @@ const CIRCUMFERENCE = 2 * Math.PI * R;
 export function Spinner({
   size = "md",
   label,
+  tone = "brand",
   className,
 }: {
   size?: Size;
+  /** "light": white, for filled (primary / danger) buttons. */
+  tone?: "brand" | "light";
   /** Accessible name. Omit when a visible "Loading…" text sits next to it. */
   label?: string;
   className?: string;
 }) {
   const gradientId = `spinner-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
   const { px, stroke } = sizes[size];
+  const [tail, head, track] = tone === "light" ? ["text-white", "text-white", "text-white/30"] : ["text-primary", "text-accent", "text-primary/10"];
 
   return (
     <svg
@@ -47,13 +51,13 @@ export function Spinner({
       <defs>
         {/* Tail (right) → head (top-left), following the arc's direction. */}
         <linearGradient id={gradientId} x1="1" y1="0.6" x2="0.15" y2="0">
-          <stop offset="0%" stopColor="currentColor" stopOpacity="0.15" className="text-primary" />
-          <stop offset="55%" stopColor="currentColor" className="text-primary" />
-          <stop offset="100%" stopColor="currentColor" className="text-accent" />
+          <stop offset="0%" stopColor="currentColor" stopOpacity="0.15" className={tail} />
+          <stop offset="55%" stopColor="currentColor" className={tail} />
+          <stop offset="100%" stopColor="currentColor" className={head} />
         </linearGradient>
       </defs>
       {/* Track */}
-      <circle cx="12" cy="12" r={R} strokeWidth={stroke} stroke="currentColor" className="text-primary/10" />
+      <circle cx="12" cy="12" r={R} strokeWidth={stroke} stroke="currentColor" className={track} />
       {/* Arc: starts at 3 o'clock, runs ~70% of the way round clockwise. */}
       <circle
         cx="12"

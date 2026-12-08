@@ -21,6 +21,15 @@ export type TokenClaims = {
 export type AdminInfo = {
   isSuperAdmin: boolean;
   privileges: string[];
+  /** Has set up an authenticator app. Absent if the response didn't say. */
+  mfaEnabled?: boolean;
+  mfaEnrolledAt?: string | null;
+  /**
+   * Takes part in mentorship as a Program Advisor (My Mentees, Sessions).
+   * Sent by login and refresh (backend, 2026-11-26). Absent means unknown, and
+   * those modules stay visible.
+   */
+  isProgramAdvisor?: boolean;
 };
 
 export type Session = {

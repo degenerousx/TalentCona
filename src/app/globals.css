@@ -1,4 +1,4 @@
-@import "tailwindcss";
+@import "tailwindcss" theme(static);
 
 /*
  * Design tokens from Figma — use these (e.g. bg-primary, text-danger) instead
@@ -10,7 +10,14 @@
  */
 @theme inline {
   --font-sans: var(--font-outfit);
+  --shadow-card: 0 1px 2px rgb(15 23 42 / 10%);
+}
 
+/*
+ * Colours are a plain @theme (not inline) so they also exist as CSS variables
+ * at runtime: CSS Modules use var(--color-primary) etc. instead of hex values.
+ */
+@theme {
   /* Brand */
   --color-primary: #302a91;
   --color-primary-soft: #f5f0ff; /* active tab count badge */
@@ -19,6 +26,7 @@
   --color-accent-deep: #491a99; /* initials avatar text */
   --color-highlight: #a02fff; /* program names in fundraising */
   --color-avatar: #6721af;
+  --color-hero: #a29eda; /* student and mentor header background */
 
   /* Text */
   --color-heading: #0b1026; /* Gray/Darkest Gray */
@@ -57,7 +65,7 @@
   --color-border: #e2e8f0;
   --color-input: #e2e8f0;
   --color-ring: #94a3b8;
-  --color-brand: #302a91;
+  --color-brand: var(--color-primary); /* old name: use primary */
   --color-table-head: #f8fafc;
   --color-table-label: #64748b;
   --color-role: #f4e8f7;
@@ -71,25 +79,24 @@
   --color-finance-orange: #ee9b35;
   --color-finance-purple: #923fc0;
   --color-finance-info: #e8f0ff;
-  --shadow-card: 0 1px 2px rgb(15 23 42 / 10%);
 }
 
-/* Plain CSS variables read by the CSS Modules of Dashboard, User Management,
-   Financial Ops and the auth pages (they don't use Tailwind classes). */
+/* Older names still used by some CSS Modules: aliases of the tokens above.
+   New CSS should use var(--color-…) directly. */
 :root {
-  --brand: #302a91;
-  --ink: #0b1026;
-  --ink-2: #0f172a;
-  --ink-3: #212121;
-  --muted: #616161;
-  --border: #f5f5f5;
-  --border-2: #f1f5f9;
-  --surface: #ffffff;
+  --brand: var(--color-primary);
+  --ink: var(--color-heading);
+  --ink-2: var(--color-heading);
+  --ink-3: var(--color-ink);
+  --muted: var(--color-muted-foreground);
+  --border: var(--color-border);
+  --border-2: var(--color-secondary);
+  --surface: var(--color-card);
 }
 
 body {
   background: var(--color-page);
-  color: #0f172a;
+  color: var(--color-heading);
 }
 
 /* Visible keyboard focus everywhere, never for mouse users. */

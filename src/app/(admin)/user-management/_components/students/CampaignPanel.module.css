@@ -14,7 +14,7 @@
 }
 
 .card {
-  background: #fff;
+  background: var(--color-white);
   border: 0.89px solid rgba(0, 0, 0, 0.1);
   border-radius: 14px;
 }
@@ -24,7 +24,7 @@
   font-size: 16px;
   font-weight: 400;
   line-height: 16px;
-  color: #0b1026;
+  color: var(--color-heading);
   transform: translateY(-1.67px);
 }
 
@@ -37,7 +37,7 @@
   font-size: 16px;
   font-weight: 400;
   line-height: 16px;
-  color: #0b1026;
+  color: var(--color-heading);
 }
 
 .iconTitle svg {
@@ -71,12 +71,12 @@
   height: 16px;
   overflow: hidden;
   border-radius: 9999px;
-  background: #ebebeb;
+  background: var(--color-stroke);
 }
 
 .fill {
   height: 100%;
-  background: #00a63e;
+  background: var(--color-green-600);
 }
 
 .fundingMeta {
@@ -85,7 +85,7 @@
   gap: 16px;
   font-size: 14px;
   line-height: 20px;
-  color: #64748b;
+  color: var(--color-muted-foreground);
   transform: translateY(-2px);
 }
 
@@ -102,19 +102,19 @@
   width: 100%;
   height: 37.78px;
   padding: 8px 12px;
-  background: #f9fafb;
-  border: 0.89px solid #d1d5dc;
+  background: var(--color-gray-50);
+  border: 0.89px solid var(--color-gray-300);
   border-radius: 8px;
   font: inherit;
   font-size: 14px;
   line-height: 20px;
-  color: #0b1026;
+  color: var(--color-heading);
   text-overflow: ellipsis;
   outline: none;
 }
 
 .input:focus-visible {
-  border-color: #722fff;
+  border-color: var(--color-accent);
 }
 
 /* Campaign Story */
@@ -139,7 +139,7 @@
   border-radius: 10px;
   font-size: 16px;
   line-height: 24px;
-  color: #364153;
+  color: var(--color-gray-700);
 }
 
 .field {
@@ -156,7 +156,7 @@
   margin: 0;
   font-size: 14px;
   line-height: 20px;
-  color: #64748b;
+  color: var(--color-muted-foreground);
 }
 
 /* Fixed-width pill: long labels are clipped exactly as in the design. */
@@ -170,7 +170,7 @@
   border-radius: 8px;
   font-size: 12px;
   line-height: 16px;
-  color: #0b1026;
+  color: var(--color-heading);
   white-space: nowrap;
 }
 
@@ -196,7 +196,7 @@
   margin: 0;
   font-size: 16px;
   line-height: 24px;
-  color: #0f172a;
+  color: var(--color-slate-900);
   transform: translateY(-2.11px);
 }
 
@@ -234,10 +234,10 @@
   width: 40px;
   height: 40px;
   border-radius: 50%;
-  background: #f3e8ff;
+  background: var(--color-purple-100);
   font-size: 16px;
   line-height: 24px;
-  color: #8200db;
+  color: var(--color-purple-700);
 }
 
 .itemBody {
@@ -264,7 +264,7 @@
   overflow: hidden;
   font-size: 14px;
   line-height: 20px;
-  color: #0b1026;
+  color: var(--color-heading);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -275,7 +275,7 @@
   width: 30.21px;
   font-size: 14px;
   line-height: 20px;
-  color: #00a63e;
+  color: var(--color-green-600);
   white-space: nowrap;
   transform: translateY(-2px);
 }
@@ -283,19 +283,19 @@
 .message {
   font-size: 14px;
   line-height: 20px;
-  color: #64748b;
+  color: var(--color-muted-foreground);
 }
 
 .ago {
   font-size: 12px;
   line-height: 16px;
-  color: #0f172a;
+  color: var(--color-slate-900);
 }
 
 .empty {
   font-size: 14px;
   line-height: 20px;
-  color: #64748b;
+  color: var(--color-muted-foreground);
 }
 
 .more {
@@ -312,7 +312,7 @@
   background: none;
   border: 0;
   font: inherit;
-  color: #302a91;
+  color: var(--color-primary);
   cursor: pointer;
 }
 

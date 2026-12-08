@@ -6,6 +6,5 @@ type Params = { params: Promise<{ mentorId: string }> };
 export const metadata: Metadata = { title: "Mentor · User Management · TalentCona" };
 
 export default async function MentorPage({ params }: Params) {
-  const { mentorId } = await params;
-  return <MentorProfile mentorId={mentorId} />;
+  return <MentorProfile mentorId={(await params).mentorId} />;
 }

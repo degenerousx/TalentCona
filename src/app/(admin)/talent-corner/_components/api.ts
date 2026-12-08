@@ -1,316 +1,285 @@
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
-import { initialsOf, type RequestStatus, type Talent, type TalentRequest, type TalentStatus } from "./data";
+import type { RequestStatus, Talent, TalentLink, TalentRequest } from "./data";
 
-/**
- * Talent Corner ↔ backend. Components import only the hooks below.
- * - Talent Request tab: `/talent-requests/admin*` (Postman "talent request → admin").
- * - Available Talents tab: `/talent-pool/admin*` (backend spec; Postman has the summary only).
- */
-
-type CursorPage<T> = { items: T[]; limit: number; hasNext: boolean; nextCursor: string | null };
-
-const PAGE_SIZE = 20;
-
-// ---- Talent requests ----------------------------------------------------------
-
-type ApiRole = {
+type ApiTalentPoolItem = {
   id: string;
-  sortOrder?: number;
+  studentId: string;
+  fullName: string;
+  email: string;
+  profileAvatarUrl: string | null;
+  status: string;
+  seeking: string;
+  targetRole: string;
+  programId: string;
+  programTitle: string;
+  completedAt: string;
+  city: string | null;
+  country: string | null;
+  skills: string[];
+  certifications: string[];
+  finalGradePercent: number;
+  submittedAt: string;
+  stateRegion?: string | null;
+};
+
+type ApiTalentPoolPage = {
+  items: ApiTalentPoolItem[];
+  limit: number;
+  hasNext: boolean;
+  nextCursor: string | null;
+};
+
+type ApiTalentProfile = ApiTalentPoolItem & {
+  phoneNumber?: unknown;
+  enrollmentId: string;
+  enrollmentStatus: string;
+  programSkills: string[];
+  profileSkills: string[];
+  portfolioUrl: string | null;
+  githubUrl: string | null;
+  linkedinUrl: string | null;
+  projectsCompleted: number;
+};
+
+type ApiTalentRequestRole = {
+  id: string;
   title: string;
+  sortOrder: number;
+  positionCount: number;
   employmentType: string;
   seniorityLevel: string;
-  positionCount: number;
   requiredSkills: string[];
   niceToHaveSkills: string[];
 };
 
 type ApiTalentRequest = {
   id: string;
-  referenceId: string;
-  status: "Pending" | "Fulfilled" | string;
   companyName: string;
-  contactFirstName: string;
-  contactLastName: string;
+  status: string;
   email: string;
   phone: string;
-  country?: string | null;
-  city?: string | null;
-  stateRegion?: string | null;
-  website?: string | null;
-  description: string;
-  deadline?: string | null;
+  city: string;
+  stateRegion: string;
+  country: string;
+  website: string;
+  deadline: string;
   createdAt: string;
-  fulfilledAt?: string | null;
-  totalPositions?: number;
-  roles: ApiRole[];
-  fulfilledBy?: { fullName?: string | null; email?: string } | null;
+  roleCount: number;
+  totalPositions: number;
+  sequenceNumber: number;
+  referenceId: string;
+  description: string;
+  contactFirstName: string;
+  contactLastName: string;
+  fulfilledAt: string | null;
+  roles: ApiTalentRequestRole[];
 };
 
-/** "FullTime" → "Full-time", "MidLevel" → "Mid Level". */
-const EMPLOYMENT: Record<string, string> = {
+type ApiTalentRequestPage = {
+  items: ApiTalentRequest[];
+  limit: number;
+  hasNext: boolean;
+  nextCursor?: string | null;
+};
+
+type ApiTalentRequestSummary = {
+  total: number;
+  pending: number;
+  fulfilled: number;
+};
+
+export type TalentRequestsData = {
+  items: TalentRequest[];
+  summary: ApiTalentRequestSummary;
+};
+
+const queryKeys = {
+  talents: ["talent-corner", "talents"] as const,
+  talent: (interestId: string | null) => ["talent-corner", "talents", interestId] as const,
+  requests: ["talent-corner", "requests"] as const,
+};
+
+function initials(name: string) {
+  return name
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0].toUpperCase())
+    .join("");
+}
+
+function externalLink(label: string, value: string | null | undefined): TalentLink | null {
+  if (!value) return null;
+  try {
+    const url = new URL(value);
+    if (url.protocol !== "http:" && url.protocol !== "https:") return null;
+    return { label, url: url.href };
+  } catch {
+    return null;
+  }
+}
+
+function toTalent(item: ApiTalentPoolItem): Talent {
+  return {
+    id: item.id,
+    name: item.fullName,
+    initials: initials(item.fullName),
+    program: item.programTitle,
+    targetRole: item.targetRole,
+    location: [item.city, item.stateRegion, item.country].filter(Boolean).join(", ") || "Location not provided",
+    status: item.status,
+    grade: item.finalGradePercent,
+    skills: item.skills,
+    certifications: item.certifications,
+    email: item.email,
+    links: [],
+  };
+}
+
+function toTalentProfile(profile: ApiTalentProfile): Talent {
+  const talent = toTalent(profile);
+  return {
+    ...talent,
+    phone: typeof profile.phoneNumber === "string" ? profile.phoneNumber : undefined,
+    links: [
+      externalLink("Portfolio", profile.portfolioUrl),
+      externalLink("GitHub", profile.githubUrl),
+      externalLink("LinkedIn", profile.linkedinUrl),
+    ].filter((link): link is TalentLink => link !== null),
+    projectsCompleted: profile.projectsCompleted,
+  };
+}
+
+async function fetchAllTalentPool() {
+  const items: ApiTalentPoolItem[] = [];
+  let cursor: string | undefined;
+  do {
+    const page = await api<ApiTalentPoolPage>("/talent-pool/admin", { query: { cursor } });
+    items.push(...page.items);
+    cursor = page.hasNext && page.nextCursor ? page.nextCursor : undefined;
+  } while (cursor);
+  return items;
+}
+
+export function useTalentPool() {
+  return useQuery({
+    queryKey: queryKeys.talents,
+    queryFn: async () => (await fetchAllTalentPool()).map(toTalent),
+  });
+}
+
+export function useTalentProfile(interestId: string | null) {
+  return useQuery({
+    queryKey: queryKeys.talent(interestId),
+    enabled: interestId !== null,
+    queryFn: async () => {
+      if (!interestId) throw new Error("A talent interest ID is required.");
+      const profile = await api<ApiTalentProfile>(`/talent-pool/admin/${encodeURIComponent(interestId)}`);
+      return toTalentProfile(profile);
+    },
+  });
+}
+
+const STATUS: Record<"Pending" | "Fulfilled", RequestStatus> = {
+  Pending: "pending",
+  Fulfilled: "fulfilled",
+};
+
+/** API enum → label: "MidLevel" → "Mid-level", "PartTime" → "Part-time"; unknown codes split into words. */
+const LABELS: Record<string, string> = {
   FullTime: "Full-time",
   PartTime: "Part-time",
-  Contract: "Contract",
-  Internship: "Internship",
-  Freelance: "Freelance",
-  Temporary: "Temporary",
+  MidLevel: "Mid-level",
+  EntryLevel: "Entry-level",
 };
-const spaced = (v: string) => v.replace(/([a-z])([A-Z])/g, "$1 $2");
-const employment = (v: string) => EMPLOYMENT[v] ?? spaced(v);
-const level = (v: string) => {
-  const s = spaced(v);
-  return /level$/i.test(s) ? s : `${s} Level`;
-};
+const label = (code: string) =>
+  LABELS[code] ?? code.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/ ([A-Z])/g, (_, c: string) => ` ${c.toLowerCase()}`);
 
-function toRequest(r: ApiTalentRequest): TalentRequest {
-  const roles = [...(r.roles ?? [])]
-    .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
-    .map((role) => ({
-      id: role.id,
-      title: role.title,
-      level: level(role.seniorityLevel),
-      employment: employment(role.employmentType),
-      positions: role.positionCount,
-      requiredSkills: role.requiredSkills ?? [],
-      niceToHaveSkills: role.niceToHaveSkills ?? [],
-    }));
-  const location = [r.city, r.stateRegion !== r.city ? r.stateRegion : null, r.country].filter(Boolean).join(", ");
+/** The website comes from a public form: only http(s) links are kept, and "techcorp.ng" gets https://. */
+function toWebsite(value: string | null | undefined) {
+  const v = value?.trim();
+  if (!v) return undefined;
+  try {
+    const url = new URL(/^[a-z][a-z\d+.-]*:/i.test(v) ? v : `https://${v}`);
+    return url.protocol === "http:" || url.protocol === "https:" ? url.href : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function toTalentRequest(request: ApiTalentRequest): TalentRequest | null {
+  // Only Pending and Fulfilled are documented. Skip anything else rather than fail the whole list.
+  if (request.status !== "Pending" && request.status !== "Fulfilled") {
+    console.warn(`[talent-corner] skipped request ${request.referenceId} with unknown status "${request.status}"`);
+    return null;
+  }
+
   return {
-    id: r.id,
-    code: `#${r.referenceId}`,
-    company: r.companyName,
-    contact: [r.contactFirstName, r.contactLastName].filter(Boolean).join(" "),
-    email: r.email,
-    phone: r.phone,
-    location: location || "-",
-    website: r.website || undefined,
-    requestedOn: r.createdAt,
-    deadline: r.deadline ?? null,
-    employmentType: [...new Set(roles.map((role) => role.employment))].join(", ") || "-",
-    description: r.description,
-    status: r.status === "Fulfilled" ? "fulfilled" : "pending",
-    totalPositions: r.totalPositions ?? roles.reduce((sum, role) => sum + role.positions, 0),
-    roles,
-    fulfilledAt: r.fulfilledAt ?? null,
-    fulfilledBy: r.fulfilledBy?.fullName || r.fulfilledBy?.email || null,
+    id: request.id,
+    code: request.referenceId,
+    company: request.companyName,
+    contact: `${request.contactFirstName} ${request.contactLastName}`.trim(),
+    email: request.email,
+    phone: request.phone,
+    location: [request.city, request.stateRegion, request.country].filter(Boolean).join(", "),
+    website: toWebsite(request.website),
+    requestedOn: request.createdAt.slice(0, 10),
+    deadline: request.deadline,
+    employmentType: [...new Set(request.roles.map((role) => label(role.employmentType)))].join(", "),
+    description: request.description,
+    status: STATUS[request.status],
+    roles: request.roles.map((role) => ({
+      title: role.title,
+      level: label(role.seniorityLevel),
+      employment: label(role.employmentType),
+      positions: role.positionCount,
+      requiredSkills: role.requiredSkills,
+      niceToHaveSkills: role.niceToHaveSkills,
+    })),
   };
 }
-
-const requestKeys = {
-  all: ["talent-corner", "requests"] as const,
-  summary: ["talent-corner", "requests", "summary"] as const,
-  list: (status: RequestStatus | "all", search: string) => ["talent-corner", "requests", "list", status, search] as const,
-  detail: (id: string) => ["talent-corner", "requests", "detail", id] as const,
-};
-
-export function useRequestSummary() {
-  return useQuery({
-    queryKey: requestKeys.summary,
-    queryFn: () => api<{ total: number; pending: number; fulfilled: number }>("/talent-requests/admin/summary"),
-  });
-}
-
-const requestStatusParam = (s: RequestStatus | "all") => (s === "all" ? undefined : s === "pending" ? "Pending" : "Fulfilled");
-
-/** Company hiring requests, newest first; search covers company, contact, location, role title and skill tags. */
-export function useTalentRequests(status: RequestStatus | "all", search: string) {
-  return useInfiniteQuery({
-    queryKey: requestKeys.list(status, search),
-    initialPageParam: null as string | null,
-    queryFn: async ({ pageParam }) => {
-      const page = await api<CursorPage<ApiTalentRequest>>("/talent-requests/admin", {
-        query: { limit: PAGE_SIZE, cursor: pageParam, status: requestStatusParam(status), search: search || undefined },
-      });
-      return { ...page, items: page.items.map(toRequest) };
-    },
-    getNextPageParam: (last) => (last.hasNext ? last.nextCursor : null),
-  });
-}
-
-export function useTalentRequest(id: string | null) {
-  return useQuery({
-    queryKey: requestKeys.detail(id ?? ""),
-    queryFn: async () => toRequest(await api<ApiTalentRequest>(`/talent-requests/admin/${encodeURIComponent(id!)}`)),
-    enabled: !!id,
-  });
-}
-
-export function useFulfillRequest() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (id: string) => api<ApiTalentRequest>(`/talent-requests/admin/${encodeURIComponent(id)}/fulfill`, { method: "PATCH" }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: requestKeys.all }),
-  });
-}
-
-/** Every request matching the filters (the export endpoint streams CSV, so we build it from the list). */
-export async function fetchAllRequests(status: RequestStatus | "all", search: string) {
-  const all: TalentRequest[] = [];
-  let cursor: string | null = null;
-  do {
-    const page: CursorPage<ApiTalentRequest> = await api<CursorPage<ApiTalentRequest>>("/talent-requests/admin", {
-      query: { limit: 100, cursor, status: requestStatusParam(status), search: search || undefined },
-    });
-    all.push(...page.items.map(toRequest));
-    cursor = page.hasNext ? page.nextCursor : null;
-  } while (cursor);
-  return all;
-}
-
-// ---- Talent pool ---------------------------------------------------------------
 
 /**
- * A talent interest as the admin list/detail returns it. Postman has no example,
- * so this reads the fields the student-side interest documents (seeking,
- * targetRole, programSkills, profile.*) plus the student, program and grade.
+ * Every page of the list (20 per page by default), so search, the filter
+ * counts and Export cover all requests. `?cursor=` is the same cursor
+ * parameter as the other cursor-paged admin lists.
  */
-type ApiTalent = {
-  id: string;
-  seeking?: string | null;
-  targetRole?: string | null;
-  programSkills?: string[] | null;
-  submittedAt?: string | null;
-  status?: string | null;
-  profile?: {
-    status?: string | null;
-    skills?: string[] | null;
-    portfolioUrl?: string | null;
-    githubUrl?: string | null;
-    linkedinUrl?: string | null;
-    hiredBy?: string | null;
-    hiredAt?: string | null;
-    hiredRole?: string | null;
-  } | null;
-  student?: { id?: string; fullName?: string | null; email?: string | null; phoneNumber?: string | null; phone?: string | null; location?: string | null; city?: string | null; country?: string | null } | null;
-  fullName?: string | null;
-  email?: string | null;
-  program?: { title?: string | null } | null;
-  programTitle?: string | null;
-  cohort?: string | null;
-  cohortLabel?: string | null;
-  completedAt?: string | null;
-  finalGradePercent?: number | null;
-  finalGrade?: number | null;
-  certifications?: Array<string | { title?: string; name?: string }> | null;
-  projectsCompleted?: number | null;
-  hiredBy?: string | null;
-  hiredAt?: string | null;
-  hiredRole?: string | null;
-};
-
-const monthYear = (iso?: string | null) => {
-  if (!iso) return "";
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString("en-US", { month: "short", year: "numeric" });
-};
-
-function toTalent(t: ApiTalent): Talent {
-  const name = t.student?.fullName || t.fullName || t.student?.email || t.email || "Graduate";
-  const p = t.profile ?? {};
-  const statusRaw = (p.status || t.status || "Available").toLowerCase();
-  const status: TalentStatus = statusRaw === "hired" ? "hired" : "available";
-  const links = [
-    p.portfolioUrl ? { label: "Portfolio", url: p.portfolioUrl } : null,
-    p.githubUrl ? { label: "GitHub", url: p.githubUrl } : null,
-    p.linkedinUrl ? { label: "LinkedIn", url: p.linkedinUrl } : null,
-  ].filter((l) => l !== null);
-  const hiredBy = p.hiredBy ?? t.hiredBy;
-  const grade = t.finalGradePercent ?? t.finalGrade ?? null;
-  return {
-    id: t.id,
-    name,
-    initials: initialsOf(name),
-    program: t.program?.title || t.programTitle || t.targetRole || "-",
-    cohort: t.cohortLabel || t.cohort || monthYear(t.completedAt ?? t.submittedAt),
-    location: t.student?.location || [t.student?.city, t.student?.country].filter(Boolean).join(", ") || "-",
-    status,
-    grade: typeof grade === "number" ? Math.round(grade) : null,
-    skills: [...new Set([...(t.programSkills ?? []), ...(p.skills ?? [])])],
-    certifications: (t.certifications ?? []).map((c) => (typeof c === "string" ? c : c.title || c.name || "")).filter(Boolean),
-    email: t.student?.email || t.email || "",
-    phone: t.student?.phoneNumber || t.student?.phone || "",
-    links,
-    projectsCompleted: t.projectsCompleted ?? null,
-    seeking: t.seeking || "",
-    targetRole: t.targetRole || "",
-    job:
-      status === "hired" && hiredBy
-        ? { company: hiredBy, role: p.hiredRole ?? t.hiredRole ?? "", date: monthYear(p.hiredAt ?? t.hiredAt) }
-        : undefined,
-  };
-}
-
-const talentKeys = {
-  all: ["talent-corner", "talents"] as const,
-  summary: ["talent-corner", "talents", "summary"] as const,
-  list: (status: TalentStatus | "all", q: string) => ["talent-corner", "talents", "list", status, q] as const,
-  detail: (id: string) => ["talent-corner", "talents", "detail", id] as const,
-};
-
-export function useTalentSummary() {
-  return useQuery({
-    queryKey: talentKeys.summary,
-    queryFn: () =>
-      api<{ totalGraduates: number; availableCount: number; hiredCount: number; averageFinalGradePercent: number | null }>(
-        "/talent-pool/admin/summary",
-      ),
-  });
-}
-
-/** Graduates who opted into the talent pool (one card per completed enrollment). */
-export function useTalents(status: TalentStatus | "all", q: string) {
-  return useInfiniteQuery({
-    queryKey: talentKeys.list(status, q),
-    initialPageParam: null as string | null,
-    queryFn: async ({ pageParam }) => {
-      const page = await api<CursorPage<ApiTalent>>("/talent-pool/admin", {
-        query: { limit: PAGE_SIZE, cursor: pageParam, status, q: q || undefined },
-      });
-      return { ...page, items: page.items.map(toTalent) };
-    },
-    getNextPageParam: (last) => (last.hasNext ? last.nextCursor : null),
-  });
-}
-
-export function useTalent(id: string | null) {
-  return useQuery({
-    queryKey: talentKeys.detail(id ?? ""),
-    queryFn: async () => toTalent(await api<ApiTalent>(`/talent-pool/admin/${encodeURIComponent(id!)}`)),
-    enabled: !!id,
-  });
-}
-
-export async function fetchAllTalents(status: TalentStatus | "all", q: string) {
-  const all: Talent[] = [];
-  let cursor: string | null = null;
+async function fetchAllRequests() {
+  const items: ApiTalentRequest[] = [];
+  let cursor: string | undefined;
   do {
-    const page: CursorPage<ApiTalent> = await api<CursorPage<ApiTalent>>("/talent-pool/admin", {
-      query: { limit: 100, cursor, status, q: q || undefined },
-    });
-    all.push(...page.items.map(toTalent));
-    cursor = page.hasNext ? page.nextCursor : null;
+    const page = await api<ApiTalentRequestPage>("/talent-requests/admin", { query: { cursor } });
+    items.push(...page.items);
+    cursor = page.hasNext && page.nextCursor ? page.nextCursor : undefined;
   } while (cursor);
-  return all;
+  return items;
 }
 
-export type HireDetails = { hiredBy: string; hiredAt: string; hiredRole: string };
+export function useTalentRequests() {
+  return useQuery<TalentRequestsData>({
+    queryKey: queryKeys.requests,
+    queryFn: async () => {
+      const [items, summary] = await Promise.all([
+        fetchAllRequests(),
+        api<ApiTalentRequestSummary>("/talent-requests/admin/summary"),
+      ]);
 
-/** PATCH /talent-pool/admin/:id/hire { hiredBy, hiredAt, hiredRole } — all required. */
-export function useMarkHired() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({ id, ...body }: HireDetails & { id: string }) =>
-      api(`/talent-pool/admin/${encodeURIComponent(id)}/hire`, { method: "PATCH", body }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: talentKeys.all }),
+      return {
+        items: items.map(toTalentRequest).filter((r): r is TalentRequest => r !== null),
+        summary,
+      };
+    },
   });
 }
 
-/** PATCH /talent-pool/admin/:id/availability — re-open a hired profile. */
-export function useMarkAvailable() {
+export function useFulfillTalentRequest() {
   const queryClient = useQueryClient();
+
   return useMutation({
-    mutationFn: (id: string) => api(`/talent-pool/admin/${encodeURIComponent(id)}/availability`, { method: "PATCH" }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: talentKeys.all }),
+    mutationFn: (requestId: string) =>
+      api(`/talent-requests/admin/${encodeURIComponent(requestId)}/fulfill`, { method: "PATCH" }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.requests }),
   });
 }

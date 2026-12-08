@@ -27,8 +27,8 @@
   flex-direction: column;
   gap: 25px;
   padding: 1px;
-  background: #ffffff;
-  border: 0.89px solid #e5e7eb;
+  background: var(--color-white);
+  border: 0.89px solid var(--color-gray-200);
   border-radius: 8px;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1), 0 1px 2px -1px rgba(0, 0, 0, 0.1);
 }
@@ -39,7 +39,7 @@
   gap: 32px;
   height: 58.67px;
   padding-left: 24px;
-  border-bottom: 0.89px solid #d1d5dc;
+  border-bottom: 0.89px solid var(--color-gray-300);
 }
 
 .tab {
@@ -52,7 +52,7 @@
   border-bottom: 1.78px solid transparent;
   background: none;
   font: 500 16px/24px var(--font-outfit), sans-serif;
-  color: #4a5565;
+  color: var(--color-gray-600);
   text-transform: capitalize;
   white-space: nowrap;
   cursor: pointer;
@@ -68,21 +68,18 @@
 .tab_engagement {
   width: 99.54px;
 }
-.tab_loan {
-  width: 71.49px;
-}
 .tab_campaign {
   width: 99.54px;
 }
 
 .tab:hover {
-  color: #722fff;
+  color: var(--color-accent);
 }
 
 .tab[aria-selected="true"] {
   width: 76.06px;
-  border-bottom-color: #722fff;
-  color: #722fff;
+  border-bottom-color: var(--color-accent);
+  color: var(--color-accent);
 }
 
 /* ---------- Overview ---------- */
@@ -125,7 +122,7 @@
   gap: 16px;
   min-height: 80px;
   padding: 16px 16px 0;
-  background: #f9fafb;
+  background: var(--color-gray-50);
   border-radius: 8px;
 }
 
@@ -136,7 +133,7 @@
   justify-content: center;
   width: 32px;
   height: 32px;
-  background: #ffffff;
+  background: var(--color-white);
   border-radius: 8px;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1), 0 1px 2px -1px rgba(0, 0, 0, 0.1);
 }
@@ -155,7 +152,7 @@
   font-weight: 500;
   font-size: 16px;
   line-height: 24px;
-  color: #101828;
+  color: var(--color-gray-900);
   transform: translateY(-2.11px);
 }
 
@@ -166,7 +163,7 @@
   margin: 0;
   font-size: 14px;
   line-height: 20px;
-  color: #4a5565;
+  color: var(--color-gray-600);
 }
 
 /* Icon at 0, date at 22, clock at 109.58, time at 131.58 (design offsets) */
@@ -185,11 +182,11 @@
   flex: none;
   padding: 4px 10px;
   border-radius: 999px;
-  background: #dcfce7;
+  background: var(--color-green-100);
   font-weight: 500;
   font-size: 12px;
   line-height: 16px;
-  color: #016630;
+  color: var(--color-green-800);
 }
 
 /* ---------- Side column ---------- */
@@ -206,7 +203,7 @@
   gap: 8px;
   height: 209px;
   padding: 16px;
-  background: #eff6ff;
+  background: var(--color-blue-50);
   border-radius: 8px;
 }
 
@@ -229,13 +226,13 @@
 }
 
 .mentor {
-  background: #ffeed6;
-  border-bottom: 1.29px solid #ff9500;
+  background: var(--color-orange-100);
+  border-bottom: 1.29px solid var(--color-amber-500);
 }
 
 .advisor {
-  background: #d6efff;
-  border-bottom: 1.29px solid #009bff;
+  background: var(--color-info-soft);
+  border-bottom: 1.29px solid var(--color-info);
 }
 
 .photoMentor,
@@ -263,7 +260,7 @@
   height: 100%;
   font-weight: 600;
   font-size: 32px;
-  color: #ffffff;
+  color: var(--color-white);
 }
 
 .personName {
@@ -273,11 +270,11 @@
   font-size: 15px;
   line-height: 19px;
   white-space: nowrap;
-  color: #262626;
+  color: var(--color-neutral-800);
 }
 
 .unassigned {
-  color: #f44336;
+  color: var(--color-danger);
 }
 
 .role {
@@ -290,13 +287,13 @@
 }
 
 .mentorRole {
-  background: #ffeed6;
-  color: #ff9500;
+  background: var(--color-orange-100);
+  color: var(--color-amber-500);
 }
 
 .advisorRole {
-  background: #d6efff;
-  color: #009bff;
+  background: var(--color-info-soft);
+  color: var(--color-info);
 }
 
 .info {
@@ -309,15 +306,15 @@
 }
 
 .infoFunding {
-  background: #faf5ff;
+  background: var(--color-purple-50);
 }
 
 .infoLaptop {
-  background: #f0fdf4;
+  background: var(--color-green-50);
 }
 
 .infoActive {
-  background: #f9fafb;
+  background: var(--color-gray-50);
 }
 
 .infoTitle {
@@ -340,7 +337,48 @@
   margin: 0;
   font-size: 14px;
   line-height: 20px;
-  color: #364153;
+  color: var(--color-gray-700);
+}
+
+/* Initials in place of the design's photos (the API sends names only). */
+.photoInitials {
+  color: var(--color-gray-700);
+}
+
+.noActivity {
+  margin: 0;
+  padding: 16px;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--color-gray-600);
+  background: var(--color-gray-50);
+  border-radius: 8px;
+}
+
+.more {
+  align-self: center;
+  padding: 8px 16px;
+  font-weight: 500;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--color-gray-700);
+  background: var(--color-white);
+  border: 1px solid var(--color-gray-300);
+  border-radius: 8px;
+}
+
+.more:hover:not(:disabled) {
+  background: var(--color-gray-50);
+}
+
+.more:disabled {
+  opacity: 0.6;
+}
+
+.moreError {
+  margin: 0;
+  font-size: 14px;
+  color: var(--color-red-700);
 }
 
 /* ---------- Responsive ---------- */
@@ -389,43 +427,4 @@
   .status {
     margin-left: 48px;
   }
-}
-
-/* ---- API states ---- */
-.panelState {
-  padding: 24px;
-}
-
-.emptyNote {
-  margin: 0;
-  padding: 24px 0;
-  font-size: 14px;
-  line-height: 20px;
-  color: #6a7282;
-}
-
-.more {
-  align-self: flex-start;
-  height: 36px;
-  padding: 0 16px;
-  border-radius: 8px;
-  border: 1px solid #d1d5dc;
-  background: #ffffff;
-  font-size: 14px;
-  font-weight: 500;
-  color: #101828;
-  cursor: pointer;
-}
-
-.more:disabled {
-  opacity: 0.6;
-}
-
-.personEmail {
-  margin: -4px 0 0;
-  font-size: 12px;
-  line-height: 16px;
-  color: #6a7282;
-  word-break: break-all;
-  text-align: center;
 }

@@ -1,6 +1,5 @@
 import { api, ApiError, refreshAccessToken } from "./api";
-import { clearSession, decodeClaims, setAccessToken, type AdminInfo } from "./session";
-import { forgetPushOnSignOut } from "./push";
+import { clearSession, decodeClaims, getSession, setAccessToken, type AdminInfo } from "./session";
 
 /**
  * Admin sign-in. MFA is per-admin policy:
@@ -48,22 +47,21 @@ export function getPendingChallenge() {
 // session from the refresh cookie on its own (sign-in page check, AuthGate on
 // reload / Back): if the logout request failed, the cookie may still be valid
 // and refreshing would quietly sign the admin back in.
-// sessionStorage so it survives a reload of this tab; it holds only a status
-// word, no token or personal data.
+// sessionStorage so it survives a reload of this tab; it holds only a flag,
+// no token or personal data.
 const SIGNED_OUT_KEY = "tc:signed-out";
-type SignOutStatus = "done" | "idle" | "server-unreachable";
 
-function readSignOut(): SignOutStatus | null {
+function readSignOut() {
   try {
-    return sessionStorage.getItem(SIGNED_OUT_KEY) as SignOutStatus | null;
+    return sessionStorage.getItem(SIGNED_OUT_KEY);
   } catch {
     return null; // Storage blocked, or running on the server.
   }
 }
 
-function writeSignOut(status: SignOutStatus | null) {
+function writeSignOut(signedOut: boolean) {
   try {
-    if (status) sessionStorage.setItem(SIGNED_OUT_KEY, status);
+    if (signedOut) sessionStorage.setItem(SIGNED_OUT_KEY, "1");
     else sessionStorage.removeItem(SIGNED_OUT_KEY);
   } catch {
     // Storage blocked: the tab can still resume after a reload — acceptable fallback.
@@ -74,19 +72,24 @@ export function didSignOut() {
   return readSignOut() !== null;
 }
 
-/** The last logout in this tab couldn't reach the server, so the refresh cookie may still be valid. */
-export function signOutIncomplete() {
-  return readSignOut() === "server-unreachable";
-}
-
-/** The last logout in this tab was the idle timeout. */
-export function signedOutForInactivity() {
-  return readSignOut() === "idle";
-}
-
 function toAdminInfo(admin: Partial<AdminInfo> | undefined): AdminInfo {
-  return { isSuperAdmin: admin?.isSuperAdmin ?? false, privileges: admin?.privileges ?? [] };
+  return {
+    isSuperAdmin: admin?.isSuperAdmin ?? false,
+    privileges: admin?.privileges ?? [],
+    mfaEnabled: admin?.mfaEnabled,
+    mfaEnrolledAt: admin?.mfaEnrolledAt,
+    // Login and refresh send it; the MFA verify / enrolment examples don't yet
+    // (2026-11-26). Keep login's answer rather than drop back to "unknown".
+    isProgramAdvisor: admin?.isProgramAdvisor ?? getSession()?.admin?.isProgramAdvisor,
+  };
 }
+
+/**
+ * The backend matches emails case-sensitively and stores them in lowercase
+ * (staging 2026-10-20), so "Admin@…" — e.g. a phone capitalising the first
+ * letter — would fail. Remove once the backend matches case-insensitively.
+ */
+const normaliseEmail = (email: string) => email.trim().toLowerCase();
 
 /**
  * Returns the MFA challenge to complete, or null if the backend already issued
@@ -95,11 +98,11 @@ function toAdminInfo(admin: Partial<AdminInfo> | undefined): AdminInfo {
 export async function login(email: string, password: string, rememberMe: boolean) {
   const data = await api<LoginResponse>("/auth/login", {
     method: "POST",
-    body: { email, password, rememberMe },
+    body: { email: normaliseEmail(email), password, rememberMe },
     auth: false,
   });
   setAccessToken(data.accessToken, toAdminInfo(data.admin));
-  writeSignOut(null);
+  writeSignOut(false);
 
   if (!data.mfaRequired) {
     pendingChallenge = null;
@@ -139,6 +142,21 @@ export async function completeEnrollment(challengeToken: string, code: string) {
   pendingChallenge = null;
 }
 
+/**
+ * An admin who is already signed in sets up MFA from their profile. The same
+ * endpoints as first sign-in, but the session token stands in for the challenge
+ * token: begin with no body and complete with just the code both work on staging
+ * (2026-10-24). Nothing changes until complete succeeds.
+ */
+export function beginOwnEnrollment() {
+  return api<{ secret: string; otpauthUrl: string }>("/auth/admin/mfa/enrollment/begin", { method: "POST" });
+}
+
+export async function completeOwnEnrollment(code: string) {
+  const data = await api<MfaCompleteResponse>("/auth/admin/mfa/enrollment/complete", { method: "POST", body: { code } });
+  setAccessToken(data.accessToken, toAdminInfo(data.admin));
+}
+
 /** Re-confirm identity before a sensitive action; re-stamps mfaStepUpAt on the token. */
 export async function stepUp(code: string) {
   const data = await api<{ accessToken: string }>("/auth/admin/mfa/step-up", { method: "POST", body: { code } });
@@ -147,7 +165,7 @@ export async function stepUp(code: string) {
 
 /** Emails a reset link. The backend answers 200 whether or not the account exists. */
 export async function requestPasswordReset(email: string) {
-  await api("/auth/forgot-password", { method: "POST", body: { email }, auth: false });
+  await api("/auth/forgot-password", { method: "POST", body: { email: normaliseEmail(email) }, auth: false });
 }
 
 /** `token` comes from the emailed link. Backend rejects passwords under 8 characters or equal to the current one. */
@@ -156,17 +174,22 @@ export async function resetPassword(token: string, newPassword: string) {
 }
 
 /**
+ * Sets the password for an invited admin. `token` comes from the invite email's
+ * link. Public — no session needed. The admin signs in afterwards (and sets up
+ * MFA there if their policy requires it).
+ */
+export async function acceptInvitation(token: string, password: string) {
+  await api("/admin-portal/invitations/accept", { method: "POST", body: { token, password }, auth: false });
+}
+
+/**
  * Clears the refresh cookie server-side, then the local session — in this tab
  * and, via a broadcast, in every other open tab. The local session is cleared
  * even if the server can't be reached; the tab then won't resume on its own
- * (see didSignOut), and the sign-in page warns the admin.
- *
- * `idle: true` is the idle timeout (IdleTimeout.tsx); the sign-in page says so.
+ * (see didSignOut). The sign-in page shows no message either way — manual and
+ * idle sign-outs look the same (team lead, 2026-10-22).
  */
-export async function logout({ idle = false }: { idle?: boolean } = {}) {
-  let status: SignOutStatus = idle ? "idle" : "done";
-  // Stop desktop notifications for this admin on this browser (needs the session, so first).
-  await forgetPushOnSignOut();
+export async function logout() {
   try {
     await api("/auth/logout", { method: "POST" });
   } catch (err) {
@@ -174,25 +197,19 @@ export async function logout({ idle = false }: { idle?: boolean } = {}) {
       // Logout needs a valid access token. If it expired (15 min), renew it once
       // and retry. If renewal fails too, the refresh cookie is already invalid
       // (e.g. another tab logged out first) — there's nothing left to end.
-      if (await refreshAccessToken()) {
-        const ok = await api("/auth/logout", { method: "POST" }).then(
-          () => true,
-          () => false,
-        );
-        if (!ok) status = "server-unreachable";
-      }
-    } else {
-      status = "server-unreachable";
+      if (await refreshAccessToken().catch(() => null)) await api("/auth/logout", { method: "POST" }).catch(() => {});
     }
+    // Any other failure: the local session still ends below, and didSignOut keeps
+    // this tab from resuming on the cookie.
   } finally {
-    endLocalSession(status);
-    announceSignOut(status);
+    endLocalSession();
+    announceSignOut();
   }
 }
 
-function endLocalSession(status: SignOutStatus) {
+function endLocalSession() {
   pendingChallenge = null;
-  writeSignOut(status);
+  writeSignOut(true);
   clearSession();
 }
 
@@ -202,12 +219,12 @@ function endLocalSession(status: SignOutStatus) {
 // 15 minutes.
 
 const AUTH_CHANNEL = "tc-admin-auth";
-type AuthMessage = { type: "signed-out"; status: SignOutStatus };
+type AuthMessage = { type: "signed-out" };
 
-function announceSignOut(status: SignOutStatus) {
+function announceSignOut() {
   if (typeof BroadcastChannel === "undefined") return;
   const channel = new BroadcastChannel(AUTH_CHANNEL);
-  channel.postMessage({ type: "signed-out", status } satisfies AuthMessage);
+  channel.postMessage({ type: "signed-out" } satisfies AuthMessage);
   channel.close();
 }
 
@@ -217,7 +234,7 @@ export function listenForSignOut() {
   const channel = new BroadcastChannel(AUTH_CHANNEL);
   channel.onmessage = (e: MessageEvent<AuthMessage>) => {
     // No server call: the tab that logged out already made it.
-    if (e.data?.type === "signed-out") endLocalSession(e.data.status);
+    if (e.data?.type === "signed-out") endLocalSession();
   };
   return () => channel.close();
 }

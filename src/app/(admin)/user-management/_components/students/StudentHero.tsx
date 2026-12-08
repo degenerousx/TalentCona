@@ -1,34 +1,28 @@
 "use client";
 
 import { useCallback, useState } from "react";
-import { BanIcon, MailIcon, MapPinIcon, PhoneIcon, SendIcon, SquarePenIcon } from "@/components/icons";
-import { AssignMentorModal, NotifyModal, SuspendModal, Toast } from "../shared/ActionModals";
-import { errorText, initials, shortDate, useNotify, useReinstate, useSuspend, type StudentDetail } from "../api";
+import { toast } from "sonner";
+import { MailIcon, MapPinIcon, PhoneIcon, SquarePenIcon } from "@/components/icons";
+import { notifyStudent, reinstateStudent, suspendStudent, type StudentDetail } from "../api";
+import { formatDate, initials } from "../data/students";
+import AccountActions from "../shared/AccountActions";
+import { AssignMentorModal } from "../shared/ActionModals";
 import styles from "./StudentHero.module.css";
 
-/** Purple student header: avatar, name, badges, contact details and actions, all backed by the API. */
-export default function StudentHero({
-  student,
-  subtitle,
-  enrollmentId,
-}: {
-  student: StudentDetail;
-  subtitle?: string;
-  /** Enrollment the page is showing, preselected in Assign Mentor. */
-  enrollmentId?: string;
-}) {
-  const [modal, setModal] = useState<"assign" | "notify" | "suspend" | null>(null);
-  const [toast, setToast] = useState<string | null>(null);
-  const close = useCallback(() => setModal(null), []);
-  const clearToast = useCallback(() => setToast(null), []);
-  const notify = useNotify("students", student.id);
-  const suspend = useSuspend("students", student.id);
-  const reinstate = useReinstate("students", student.id);
+const STUDENT_CALLS = { notify: notifyStudent, suspend: suspendStudent, reinstate: reinstateStudent };
 
-  const enrollments = student.current;
-  const initialEnrollment = (enrollments.find((e) => e.enrollmentId === enrollmentId) ?? enrollments[0])?.enrollmentId ?? "";
+/**
+ * Purple student header: avatar, name, badges, contact details and the
+ * Assign Mentor, Notify and Suspend / Reactivate actions. On an enrollment's
+ * page, Assign Mentor opens on that enrollment.
+ */
+export default function StudentHero({ student, subtitle, enrollmentId }: { student: StudentDetail; subtitle?: string; enrollmentId?: string }) {
   const suspended = student.status === "Suspended";
-  const joined = shortDate(student.joinedAt);
+  const [assigning, setAssigning] = useState(false);
+  const closeAssign = useCallback(() => setAssigning(false), []);
+  // Only current programs get a mentor; completed and closed ones are history.
+  const enrollments = student.current.map((e) => ({ value: e.enrollmentId, label: e.title }));
+  const initialEnrollment = enrollmentId && enrollments.some((e) => e.value === enrollmentId) ? enrollmentId : (enrollments[0]?.value ?? "");
 
   return (
     <section className={styles.hero} aria-label="Student">
@@ -40,25 +34,24 @@ export default function StudentHero({
         <h1 className={styles.name}>{student.name}</h1>
         {subtitle && <p className={styles.subtitle}>{subtitle}</p>}
         <div className={styles.badges}>
-          <span className={suspended ? `${styles.badgeStatus} ${styles.badgeSuspended}` : styles.badgeStatus} title={student.suspensionReason ?? undefined}>
-            {student.status}
-          </span>
-          {joined && <span className={styles.badgeOutline}>Joined: {joined}</span>}
+          <span className={suspended ? `${styles.badgeStatus} ${styles.badgeSuspended}` : styles.badgeStatus}>{student.status}</span>
+          <span className={styles.badgeOutline}>Joined: {formatDate(student.joinedAt)}</span>
         </div>
+        {suspended && student.suspensionReason && <p className={styles.subtitle}>Reason: {student.suspensionReason}</p>}
         <ul className={styles.contacts}>
           <li>
-            <MailIcon size={16} color="#FFFFFF" strokeWidth={2} />
+            <MailIcon size={16} className="text-white" strokeWidth={2} />
             <a href={`mailto:${student.email}`}>{student.email}</a>
           </li>
           {student.phone && (
             <li>
-              <PhoneIcon size={16} color="#FFFFFF" strokeWidth={2} />
+              <PhoneIcon size={16} className="text-white" strokeWidth={2} />
               <a href={`tel:${student.phone.replace(/[^+\d]/g, "")}`}>{student.phone}</a>
             </li>
           )}
           {student.location && (
             <li>
-              <MapPinIcon size={16} color="#FFFFFF" strokeWidth={2} />
+              <MapPinIcon size={16} className="text-white" strokeWidth={2} />
               <span>{student.location}</span>
             </li>
           )}
@@ -69,75 +62,29 @@ export default function StudentHero({
         <button
           type="button"
           className={`${styles.action} ${styles.actionAssign}`}
-          onClick={() => setModal("assign")}
           disabled={enrollments.length === 0}
-          title={enrollments.length ? undefined : "The student has no current program"}
+          title={enrollments.length ? undefined : "The student has no current program to assign a mentor in."}
+          onClick={() => setAssigning(true)}
           aria-haspopup="dialog"
         >
-          <SquarePenIcon size={16} color="#364153" strokeWidth={2} />
+          <SquarePenIcon size={16} className="text-gray-700" strokeWidth={2} />
           Assign Mentor
         </button>
-        <button type="button" className={styles.action} onClick={() => setModal("notify")} aria-haspopup="dialog">
-          <SendIcon size={16} color="#364153" strokeWidth={2} />
-          Notify
-        </button>
-        {suspended ? (
-          <button
-            type="button"
-            className={styles.action}
-            disabled={reinstate.isPending}
-            onClick={() =>
-              reinstate.mutate(undefined, {
-                onSuccess: () => setToast(`${student.name} has been reactivated.`),
-                onError: (e) => setToast(`Couldn't reactivate: ${errorText(e)}`),
-              })
-            }
-          >
-            <BanIcon size={16} color="#364153" strokeWidth={2} />
-            {reinstate.isPending ? "Reactivating…" : "Reactivate"}
-          </button>
-        ) : (
-          <button type="button" className={`${styles.action} ${styles.actionDanger}`} onClick={() => setModal("suspend")} aria-haspopup="dialog">
-            <BanIcon size={16} color="#C10007" strokeWidth={2} />
-            Suspend
-          </button>
-        )}
+        <AccountActions id={student.id} name={student.name} suspended={suspended} calls={STUDENT_CALLS} />
       </div>
 
-      {modal === "suspend" && (
-        <SuspendModal
-          name={student.name}
-          onClose={close}
-          onConfirm={async (reason) => {
-            await suspend.mutateAsync(reason);
-            setModal(null);
-            setToast(`${student.name} has been suspended.`);
-          }}
-        />
-      )}
-      {modal === "notify" && (
-        <NotifyModal
-          onClose={close}
-          onSend={async (subject, message) => {
-            await notify.mutateAsync({ subject, message });
-            setModal(null);
-            setToast(`Notification sent to ${student.name}.`);
-          }}
-        />
-      )}
-      {modal === "assign" && (
+      {assigning && (
         <AssignMentorModal
           studentId={student.id}
-          enrollments={enrollments.map((e) => ({ enrollmentId: e.enrollmentId, title: e.title }))}
+          enrollments={enrollments}
           initialEnrollment={initialEnrollment}
-          onClose={close}
-          onSaved={(program) => {
-            setModal(null);
-            setToast(`Mentor assignment saved for ${program}.`);
+          onClose={closeAssign}
+          onSaved={(message) => {
+            setAssigning(false);
+            toast.success(message);
           }}
         />
       )}
-      {toast && <Toast message={toast} onDone={clearToast} />}
     </section>
   );
 }

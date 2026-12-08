@@ -1,104 +1,104 @@
 "use client";
 
 import Link from "next/link";
+import { PageHeader } from "@/components/ui/PageHeader";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
-import { AwardIcon, BriefcaseIcon, CircleCheckIcon, CircleXIcon, ClockIcon, GraduationCapIcon, LinkIcon, RatingStarIcon, TrophyIcon } from "@/components/icons";
-import { errorText, timeAgo, useMentor, useRateMentor, useReviewMentor, type ReviewAction } from "../api";
-import { RATING_LABELS, applicantInitials, isAwaitingReview, linkLabel } from "./reviewParts";
-import PageState from "../shared/PageState";
-import RejectDialog from "../shared/RejectDialog";
-import { applicationStatusLabel } from "../filters";
-import SuccessDialog from "../shared/SuccessDialog";
+import { useCallback, useState } from "react";
+import { AwardIcon, BriefcaseIcon, CircleCheckIcon, CircleXIcon, ClockIcon, GraduationCapIcon, LinkIcon, StarIcon } from "@/components/icons";
+import { toast } from "sonner";
+import { ConfirmModal } from "@/components/ui/ConfirmModal";
+import { ErrorState, LoadingState, describeError } from "@/components/ui/States";
+import { openMedia } from "@/lib/media";
+import { decideApplication, humanize, useMentor, useUserMutation, type ApplicationStatus, type Decision, type MentorDetail } from "../api";
+import { applicantInitials } from "../data/mentorApplications";
+import AdminRating from "./AdminRating";
 import styles from "./MentorReview.module.css";
+import RejectDialog from "../shared/RejectDialog";
 
-/** Clickable 1–5 trophy scale for the reviewer's own rating. */
-function TrophyRating({ value, onChange, disabled }: { value: number; onChange: (v: number) => void; disabled?: boolean }) {
-  const [hover, setHover] = useState(0);
-  const shown = (!disabled && hover) || value;
-  return (
-    <div className={styles.scale} role="radiogroup" aria-label="Rate this application" onMouseLeave={() => setHover(0)}>
-      {[1, 2, 3, 4, 5].map((n) => (
-        <button
-          key={n}
-          type="button"
-          role="radio"
-          aria-checked={value === n}
-          aria-label={`${n} out of 5`}
-          className={styles.trophy}
-          disabled={disabled}
-          onMouseEnter={() => setHover(n)}
-          onFocus={() => setHover(n)}
-          onBlur={() => setHover(0)}
-          onClick={() => onChange(n)}
-        >
-          <TrophyIcon size={32} color={n <= shown ? "#A02FFF" : "#D1D5DC"} />
-        </button>
-      ))}
-    </div>
-  );
-}
-
-const SUCCESS: Record<ReviewAction, string> = {
-  approve: "Mentorship Application Approved Successfully !",
-  reject: "Mentorship Application Rejected Successfully !",
-  "request-changes": "Changes Requested Successfully !",
+const STATUS_BADGE: Record<ApplicationStatus, { label: string; className: string }> = {
+  Draft: { label: "Not Submitted", className: styles.pending },
+  Submitted: { label: "Pending Review", className: styles.pending },
+  ChangesRequested: { label: "Changes Requested", className: styles.pending },
+  Approved: { label: "Approved", className: styles.approved },
+  Rejected: { label: "Rejected", className: styles.rejected },
 };
 
-/**
- * Pending application: details, admin rating (PATCH /rating), Reject and
- * Request changes. Approve opens the assign page, which approves the
- * application only once programs and roles are confirmed there.
- */
+/** Request changes and reject ask for feedback; approve only asks to confirm (it takes no body). */
+const FEEDBACK_COPY: Record<Exclude<Decision, "approve">, { title: string; label: string; placeholder: string; submit: string; done: string }> = {
+  "request-changes": {
+    title: "Request Changes",
+    label: "What needs to change",
+    placeholder: "Tell the applicant what to fix before resubmitting…",
+    submit: "Send Request",
+    done: "Changes requested. The applicant will be asked to update their application.",
+  },
+  reject: {
+    title: "Reject Application",
+    label: "Rejection Feedback",
+    placeholder: "Provide constructive feedback for rejection...",
+    submit: "Submit",
+    done: "Application rejected.",
+  },
+};
+
+/** Only open web addresses — a javascript: link from an applicant must never run here. */
+export function isWebUrl(value: string) {
+  try {
+    return ["http:", "https:"].includes(new URL(value).protocol);
+  } catch {
+    return false;
+  }
+}
+
+const longDate = (d: Date) => d.toLocaleString(undefined, { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" });
+
+/** Loads the mentor (`GET /mentors/admin/:id`) and shows their application. */
 export default function MentorReview({ mentorId }: { mentorId: string }) {
+  const mentor = useMentor(mentorId);
+
+  if (mentor.isPending) return <LoadingState variant="block" className="m-8" />;
+  if (mentor.isError) {
+    return (
+      <div className="m-8 flex flex-col gap-4">
+        <ErrorState title="Couldn't load this application" error={mentor.error} onRetry={() => mentor.refetch()} retrying={mentor.isFetching} />
+        <Link href="/user-management#mentors" className="text-sm text-primary underline">
+          Back to mentors
+        </Link>
+      </div>
+    );
+  }
+  return <ApplicationReview mentor={mentor.data} />;
+}
+
+function ApplicationReview({ mentor: m }: { mentor: MentorDetail }) {
   const router = useRouter();
-  const query = useMentor(mentorId);
-  const rate = useRateMentor(mentorId);
-  const review = useReviewMentor(mentorId);
-  const [dialog, setDialog] = useState<"reject" | "changes" | null>(null);
-  /** Success message, and where closing it goes: Approve continues to program assignment. */
-  const [done, setDone] = useState<{ title: string; next: string } | null>(null);
-  const [actionError, setActionError] = useState<string | null>(null);
-  const closeDialog = useCallback(() => setDialog(null), []);
-  const finish = useCallback(() => {
-    if (done) router.push(done.next);
-  }, [router, done]);
-  // The success message shows briefly, then moves on by itself (closing it moves on sooner).
-  useEffect(() => {
-    if (!done) return;
-    const t = setTimeout(finish, 1800);
-    return () => clearTimeout(t);
-  }, [done, finish]);
+  const [deciding, setDeciding] = useState<Decision | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const decide = useUserMutation(decideApplication);
+  const closeDialog = useCallback(() => {
+    setDeciding(null);
+    setError(null);
+  }, []);
+  const badge = m.applicationStatus ? STATUS_BADGE[m.applicationStatus] : { label: "No application", className: styles.pending };
+  const canDecide = m.applicationStatus === "Submitted";
 
-  const m = query.data;
-  if (!m) return <PageState query={query} noun="mentor application" backHref="/user-management#mentors" />;
-  const a = m.application;
-  const pending = isAwaitingReview(a.status);
-  const rating = rate.isPending ? (rate.variables ?? 0) : (a.adminRating ?? 0);
-  const system = a.systemRating != null ? Math.round(a.systemRating) : null;
-
-  const decide = async (action: ReviewAction, reason?: string) => {
-    setActionError(null);
-    await review.mutateAsync({ action, reason });
-    setDialog(null);
-    setDone({
-      title: SUCCESS[action],
-      next: "/user-management#mentors",
-    });
+  const submit = async (decision: Decision, reason?: string) => {
+    setError(null);
+    try {
+      await decide.mutateAsync({ mentorId: m.id, decision, reason });
+      setDeciding(null);
+      if (decision === "approve") {
+        toast.success(`${m.name} is approved. Assign them to programs.`);
+        router.push(`/user-management/mentors/assign/${m.id}`);
+      } else toast.success(FEEDBACK_COPY[decision].done);
+    } catch (err) {
+      setError(describeError(err).message);
+    }
   };
-
-  const badgeClass = a.status === "Approved" ? styles.approved : a.status === "Rejected" ? styles.rejected : styles.pending;
 
   return (
     <div className={styles.page}>
-      <h1 className={styles.title}>
-        <Link href="/user-management#mentors" className={styles.back} aria-label="Back to mentors">
-          <svg width="19" height="17" viewBox="0 0 19 17" fill="none" aria-hidden="true">
-            <path d="M8.5 1.6 1.6 8.5l6.9 6.9M1.6 8.5h15.8" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
-        </Link>
-        Mentor Details
-      </h1>
+      <PageHeader title="Mentor Details" backHref="/user-management#mentors" backLabel="Back to mentors" />
 
       <section className={styles.card} aria-label={`${m.name}'s application`}>
         <header className={styles.head}>
@@ -108,168 +108,187 @@ export default function MentorReview({ mentorId }: { mentorId: string }) {
             </span>
             <div className={styles.identity}>
               <h2 className={styles.name}>{m.name}</h2>
-              <a href={`mailto:${m.email}`} className={styles.email}>
-                {m.email}
-              </a>
-              {/* A not-submitted application has no submission time to show. */}
-              {a.submittedAt && a.status !== "Draft" && (
+              {m.email && (
+                <a href={`mailto:${m.email}`} className={styles.email}>
+                  {m.email}
+                </a>
+              )}
+              {m.submittedAt && (
                 <span className={styles.submitted}>
-                  <ClockIcon size={12} color="#455A64" strokeWidth={2} />
-                  Submitted {timeAgo(a.submittedAt)}
+                  <ClockIcon size={12} className="text-gray-600" strokeWidth={2} />
+                  Submitted {longDate(m.submittedAt)}
                 </span>
               )}
             </div>
           </div>
-          <span className={`${styles.badge} ${badgeClass}`}>
-            {pending && <ClockIcon size={12} color="#894B00" strokeWidth={2} />}
-            {pending ? "Pending Review" : applicationStatusLabel(a.status)}
+          <span className={`${styles.badge} ${badge.className}`}>
+            {canDecide && <ClockIcon size={12} className="text-yellow-800" strokeWidth={2} />}
+            {badge.label}
           </span>
         </header>
 
-        <p className={styles.bio}>{a.bio ?? "No bio provided."}</p>
+        {m.bio && <p className={styles.bio}>{m.bio}</p>}
 
         <dl className={styles.details}>
+          {m.education && (
+            <div className={styles.detail}>
+              <dt>Education</dt>
+              <dd>
+                <GraduationCapIcon size={16} className="text-accent" strokeWidth={1.67} />
+                <span>{m.education}</span>
+              </dd>
+            </div>
+          )}
+          {m.experience != null && (
+            <div className={styles.detail}>
+              <dt>Experience</dt>
+              <dd>
+                <AwardIcon size={16} className="text-accent" strokeWidth={1.67} />
+                <span>
+                  {m.experience} {m.experience === 1 ? "year" : "years"}
+                </span>
+              </dd>
+            </div>
+          )}
+          {m.country && (
+            <div className={styles.detail}>
+              <dt>Country</dt>
+              <dd>
+                <span>{m.country}</span>
+              </dd>
+            </div>
+          )}
           <div className={styles.detail}>
-            <dt>Education</dt>
+            <dt>System Rating</dt>
             <dd>
-              <GraduationCapIcon size={16} color="#722FFF" strokeWidth={1.67} />
-              <span>{a.education ?? "Not provided"}</span>
+              <StarIcon />
+              <span>{m.systemRating ?? "Not rated yet"}</span>
             </dd>
           </div>
-          <div className={styles.detail}>
-            <dt>Experience</dt>
+          {m.expertise.length > 0 && (
+            <div className={`${styles.detail} ${styles.detailWide}`}>
+              <dt>Expertise</dt>
+              <dd>
+                <BriefcaseIcon size={16} className="text-accent" strokeWidth={1.67} />
+                <ul className={styles.chips}>
+                  {m.expertise.map((e) => (
+                    <li key={e.skill} className={styles.chip}>
+                      {e.skill}
+                      {!!e.years && ` -${e.years} ${e.years === 1 ? "Year" : "Years"}`}
+                    </li>
+                  ))}
+                </ul>
+              </dd>
+            </div>
+          )}
+          <div className={`${styles.detail} ${styles.detailWide}`}>
+            <dt>Admin Rating</dt>
             <dd>
-              <AwardIcon size={16} color="#722FFF" strokeWidth={1.67} />
-              <span>{a.experience != null ? `${a.experience} ${a.experience === 1 ? "year" : "years"}` : "Not provided"}</span>
-            </dd>
-          </div>
-          <div className={styles.detail}>
-            <dt>Expertise</dt>
-            <dd>
-              <BriefcaseIcon size={16} color="#722FFF" strokeWidth={1.67} />
-              <ul className={styles.chips}>
-                {a.expertise.length === 0 && <li className={styles.chip}>Not provided</li>}
-                {a.expertise.map((e) => (
-                  <li key={e.label} className={styles.chip}>
-                    {e.label}
-                    {e.years ? ` -${e.years} ${e.years === 1 ? "Year" : "Years"}` : ""}
-                  </li>
-                ))}
-              </ul>
+              <AdminRating mentorId={m.id} value={m.adminRating} />
             </dd>
           </div>
         </dl>
 
-        {(a.link || a.introVideo || a.documents.length > 0) && (
-          <div className={styles.links}>
-            {a.link && (
-              <a href={a.link} target="_blank" rel="noreferrer" className={styles.link}>
-                <LinkIcon size={14} color="#722FFF" strokeWidth={1.67} />
-                {linkLabel(a.link)}
-              </a>
-            )}
-            {a.introVideo && (
-              <a href={a.introVideo} target="_blank" rel="noreferrer" className={styles.link}>
-                <LinkIcon size={14} color="#722FFF" strokeWidth={1.67} />
-                Intro video
-              </a>
-            )}
-            {a.documents.map((d) => (
-              <a key={d.url} href={d.url} target="_blank" rel="noreferrer" className={styles.link}>
-                <LinkIcon size={14} color="#722FFF" strokeWidth={1.67} />
-                {d.label}
-              </a>
-            ))}
-          </div>
-        )}
-
-        <div className={styles.ratings}>
-          <div className={styles.ratingCol}>
-            <h3 className={styles.ratingTitle}>System Rating</h3>
-            <div className={styles.ratingRow}>
-              <div className={styles.scale} aria-label={system != null ? `System rating ${system} out of 5` : "No system rating"}>
-                {[1, 2, 3, 4, 5].map((n) => (
-                  <RatingStarIcon key={n} on={system != null && n <= system} />
-                ))}
-              </div>
-              <span className={`${styles.score} ${styles.scoreStars}`}>{system != null ? `${system}/5` : "—"}</span>
-            </div>
-            <p className={styles.ratingText}>{a.systemRatingSummary ?? RATING_LABELS[system ?? 0]}</p>
-          </div>
-
-          <div className={styles.ratingCol}>
-            <h3 className={styles.ratingTitle}>Rate This Application</h3>
-            <div className={styles.ratingRow}>
-              <TrophyRating
-                value={rating}
-                disabled={!pending || rate.isPending}
-                onChange={(v) => {
-                  setActionError(null);
-                  rate.mutate(v, { onError: (e) => setActionError(`Couldn't save the rating: ${errorText(e)}`) });
-                }}
-              />
-              <span className={`${styles.score} ${styles.scoreTrophies}`}>{rating}/5</span>
-            </div>
-            <p className={styles.ratingText} aria-live="polite">
-              {rate.isPending ? "Saving rating…" : RATING_LABELS[rating]}
-            </p>
-          </div>
+        <div className={styles.links}>
+          {m.link && isWebUrl(m.link) && (
+            <a href={m.link} target="_blank" rel="noreferrer" className={styles.link}>
+              <LinkIcon size={14} className="text-accent" strokeWidth={1.67} />
+              LinkedIn / Portfolio
+            </a>
+          )}
+          {m.introVideo && isWebUrl(m.introVideo) && (
+            <a href={m.introVideo} target="_blank" rel="noreferrer" className={styles.link}>
+              <LinkIcon size={14} className="text-accent" strokeWidth={1.67} />
+              Intro video
+            </a>
+          )}
+          {m.idDocumentAssetId && (
+            <button type="button" className={styles.link} onClick={() => void openMedia(m.idDocumentAssetId!)}>
+              <LinkIcon size={14} className="text-accent" strokeWidth={1.67} />
+              ID document
+            </button>
+          )}
+          {m.selfieAssetId && (
+            <button type="button" className={styles.link} onClick={() => void openMedia(m.selfieAssetId!)}>
+              <LinkIcon size={14} className="text-accent" strokeWidth={1.67} />
+              Selfie
+            </button>
+          )}
+          {m.certificateAssetIds.map((id, i) => (
+            <button key={id} type="button" className={styles.link} onClick={() => void openMedia(id)}>
+              <LinkIcon size={14} className="text-accent" strokeWidth={1.67} />
+              {m.certificateAssetIds.length > 1 ? `Certificate ${i + 1}` : "Certificate"}
+            </button>
+          ))}
         </div>
 
-        {actionError && (
-          <p role="alert" className={styles.ratingText} style={{ color: "#C10007" }}>
-            {actionError}
-          </p>
+        {m.rejectionReason && (
+          <div className="rounded-lg bg-slate-50 px-4 py-3 text-sm leading-5 text-slate-700">
+            {m.reviewedAt && <p className="mb-1 text-xs text-slate-500">Reviewed {longDate(m.reviewedAt)}</p>}
+            <p>
+              <strong>Feedback:</strong> {m.rejectionReason}
+            </p>
+          </div>
         )}
 
         <footer className={styles.footer}>
-          {pending ? (
+          {canDecide ? (
             <div className={styles.actions}>
-              <button type="button" className={styles.reject} onClick={() => setDialog("reject")} disabled={review.isPending}>
-                <CircleXIcon size={16} color="#F44336" strokeWidth={1.67} />
+              <button type="button" className={styles.reject} onClick={() => setDeciding("reject")}>
+                <CircleXIcon size={16} className="text-danger" strokeWidth={1.67} />
                 Reject
               </button>
-              <button type="button" className={styles.undo} onClick={() => setDialog("changes")} disabled={review.isPending}>
+              <button type="button" className={styles.undo} onClick={() => setDeciding("request-changes")}>
                 Request changes
               </button>
-              <button
-                type="button"
-                className={styles.approve}
-                disabled={rating === 0 || review.isPending || rate.isPending}
-                title={rating === 0 ? "Rate the application first" : undefined}
-                // Approval happens on the assign page, once programs and roles are chosen.
-                onClick={() => router.push(`/user-management/mentors/assign/${encodeURIComponent(mentorId)}`)}
-              >
-                <CircleCheckIcon size={16} color="#FFFFFF" strokeWidth={1.67} />
+              <button type="button" className={styles.approve} onClick={() => setDeciding("approve")}>
+                <CircleCheckIcon size={16} className="text-white" strokeWidth={1.67} />
                 Approve
               </button>
             </div>
+          ) : m.applicationStatus === "Approved" ? (
+            <div className={styles.actions}>
+              <Link href={`/user-management/mentors/${m.id}`} className={styles.undo}>
+                View profile
+              </Link>
+              <Link href={`/user-management/mentors/assign/${m.id}`} className={styles.approve}>
+                Assign to programs
+              </Link>
+            </div>
           ) : (
-            <p className={styles.ratingText}>
-              {a.status === "Draft"
-                ? "Not Submitted: the mentor hasn't submitted this application yet, so it can't be reviewed."
-                : a.status === "ChangesRequested"
-                  ? `Changes were requested${a.reviewedAt ? ` ${timeAgo(a.reviewedAt)}` : ""}${a.rejectionReason ? `: ${a.rejectionReason}` : ""}. It returns to Pending Reviews when the mentor resubmits.`
-                  : a.status === "Rejected" && a.rejectionReason
-                    ? `Rejected${a.reviewedAt ? ` ${timeAgo(a.reviewedAt)}` : ""}: ${a.rejectionReason}`
-                    : `This application was ${applicationStatusLabel(a.status).toLowerCase()}${a.reviewedAt ? ` ${timeAgo(a.reviewedAt)}` : ""}.`}
+            <p className="text-sm text-slate-500">
+              {m.applicationStatus === "ChangesRequested"
+                ? "Waiting for the applicant to update and resubmit."
+                : m.applicationStatus === "Draft"
+                  ? "The applicant hasn't submitted this application yet."
+                  : `This application was ${humanize(m.applicationStatus ?? "decided").toLowerCase()}.`}
             </p>
           )}
         </footer>
       </section>
 
-      {dialog === "reject" && <RejectDialog onClose={closeDialog} onSubmit={(text) => decide("reject", text)} />}
-      {dialog === "changes" && (
+      {deciding === "approve" && (
+        <ConfirmModal title="Approve Application" confirmLabel="Approve" onClose={closeDialog} onConfirm={() => decide.mutateAsync({ mentorId: m.id, decision: "approve" }).then(() => {
+          setDeciding(null);
+          toast.success(`${m.name} is approved. Assign them to programs.`);
+          router.push(`/user-management/mentors/assign/${m.id}`);
+        })}>
+          Approve {m.name} as a mentor? You can assign them to programs next.
+        </ConfirmModal>
+      )}
+      {deciding && deciding !== "approve" && (
         <RejectDialog
-          title="Request Changes"
-          label="What should the mentor change?"
-          placeholder="Explain what needs updating before the application can be approved..."
-          required
+          title={FEEDBACK_COPY[deciding].title}
+          label={FEEDBACK_COPY[deciding].label}
+          placeholder={FEEDBACK_COPY[deciding].placeholder}
+          submitLabel={FEEDBACK_COPY[deciding].submit}
+          danger={deciding === "reject"}
+          pending={decide.isPending}
+          error={error}
           onClose={closeDialog}
-          onSubmit={(text) => decide("request-changes", text)}
+          onSubmit={(text) => submit(deciding, text)}
         />
       )}
-      {done && <SuccessDialog title={done.title} onClose={finish} />}
     </div>
   );
 }

@@ -1,18 +1,24 @@
 "use client";
 
 import { AwardIcon, BookOpenIcon, CircleCheckIcon, FileTextIcon, TrendingUpIcon } from "@/components/icons";
-import PanelState from "../shared/PanelState";
-import { humanize, shortDate, usePerformance, type ScoredItem } from "../api";
+import { LoadingState, QueryState } from "@/components/ui/States";
+import { humanize, usePerformance, type Performance } from "../api";
+import { formatDate } from "../data/students";
 import styles from "./PerformancePanel.module.css";
+
+/**
+ * Built from `…/enrollments/:id/performance`. The design's per-assignment
+ * breakdown is left out: the API returns assessment counts, not scores per
+ * assignment. "Overall Performance" shows the quiz (MCQ) score instead.
+ */
 
 type Tone = "blue" | "purple" | "green";
 
-const TONE_COLOR: Record<Tone, string> = { blue: "#155DFC", purple: "#9810FA", green: "#00A63E" };
+const TONE_COLOR: Record<Tone, string> = { blue: "var(--color-blue-600)", purple: "var(--color-purple-600)", green: "var(--color-green-600)" };
 
-const pct = (v: number | null | undefined) => (v == null ? "—" : `${Math.round(v)}%`);
-const ratio = (done: number, total: number) => (total > 0 ? (done / total) * 100 : 0);
+const percent = (n: number | null) => (n == null ? "—" : `${Math.round(n)}%`);
 
-function Bar({ value, color, track = "#FFFFFF", height = 8 }: { value: number; color: string; track?: string; height?: number }) {
+function Bar({ value, color, track = "var(--color-white)", height = 8 }: { value: number; color: string; track?: string; height?: number }) {
   return (
     <span className={styles.bar} style={{ background: track, height }}>
       <span style={{ width: `${Math.min(100, Math.max(0, value))}%`, background: color }} />
@@ -50,52 +56,34 @@ function StatCard({
   );
 }
 
-function Breakdown({
-  title,
-  icon,
-  items,
-  averageScore,
-  tone,
-  scoreAlign,
-  className,
-  empty,
-}: {
-  title: string;
-  icon: React.ReactNode;
-  items: ScoredItem[];
-  averageScore: number | null;
-  /** Colour for scores below 90; 90+ is always green. */
-  tone: Tone;
-  scoreAlign: "left" | "right";
-  className: string;
-  empty: string;
-}) {
+function MiniProjects({ items, average }: { items: Performance["miniProjects"]; average: number | null }) {
   return (
-    <section className={`${styles.breakdown} ${className}`}>
+    <section className={styles.breakdown}>
       <h3 className={styles.breakdownHead}>
-        {icon}
-        <span>{title}</span>
+        <BookOpenIcon size={20} className="text-purple-600" strokeWidth={1.67} />
+        <span>Mini Projects Breakdown</span>
       </h3>
       <div className={styles.breakdownBody}>
         {items.length === 0 ? (
-          <p className={styles.noItems}>{empty}</p>
+          <p className={styles.itemDate}>No mini projects submitted yet.</p>
         ) : (
           <ul className={styles.items}>
             {items.map((item) => {
-              const color = TONE_COLOR[(item.score ?? 0) >= 90 ? "green" : tone];
+              const color = TONE_COLOR[(item.score ?? 0) >= 90 ? "green" : "purple"];
               return (
                 <li key={item.id} className={styles.item}>
                   <div className={styles.itemText}>
                     <p className={styles.itemTitle}>{item.title}</p>
                     <p className={styles.itemDate}>
-                      {item.submittedAt ? `Submitted: ${shortDate(item.submittedAt)}` : item.status ? humanize(item.status) : "Not submitted"}
+                      {item.submittedAt ? `Submitted: ${formatDate(item.submittedAt)}` : humanize(item.status)}
+                      {item.score == null && item.submittedAt && ` · ${humanize(item.status)}`}
                     </p>
                   </div>
                   <div className={styles.itemScore}>
-                    <span className={styles.score} style={{ color, textAlign: scoreAlign }}>
-                      {pct(item.score)}
+                    <span className={styles.score} style={{ color, textAlign: "left" }}>
+                      {percent(item.score)}
                     </span>
-                    <Bar value={item.score ?? 0} color={color} track="#E5E7EB" />
+                    <Bar value={item.score ?? 0} color={color} track="var(--color-gray-200)" />
                   </div>
                 </li>
               );
@@ -104,8 +92,8 @@ function Breakdown({
         )}
         <div className={styles.average}>
           <span className={styles.averageLabel}>Average Score</span>
-          <span className={styles.averageValue} style={{ color: TONE_COLOR[tone] }}>
-            {pct(averageScore)}
+          <span className={styles.averageValue} style={{ color: TONE_COLOR.purple }}>
+            {percent(average)}
           </span>
         </div>
       </div>
@@ -113,12 +101,11 @@ function Breakdown({
   );
 }
 
-export default function PerformancePanel({ studentId, enrollmentId, title }: { studentId: string; enrollmentId: string; title: string }) {
-  const query = usePerformance(studentId, enrollmentId);
-  const perf = query.data;
-  if (!perf) return <PanelState query={query} noun="performance" />;
-  const { assessments, miniProjects, finalProject, modules } = perf;
-  const finalShown = finalProject.display ?? pct(finalProject.score);
+function PerformanceView({ perf }: { perf: Performance }) {
+  const { assessments, quiz, finalProject, modules } = perf;
+  const scored = perf.miniProjects.filter((p) => p.score != null);
+  const miniAverage = scored.length ? scored.reduce((sum, p) => sum + (p.score ?? 0), 0) / scored.length : null;
+  const finalCaption = finalProject.score != null ? "Graded" : finalProject.status ? humanize(finalProject.status) : "Not submitted";
 
   return (
     <div className={styles.panel}>
@@ -126,100 +113,90 @@ export default function PerformancePanel({ studentId, enrollmentId, title }: { s
         <div className={styles.progressHead}>
           <div>
             <h3 className={styles.progressTitle}>Overall Program Progress</h3>
-            <p className={styles.progressCohort}>{title}</p>
+            <p className={styles.progressCohort}>
+              {modules.done} of {modules.total} modules completed
+            </p>
           </div>
-          <TrendingUpIcon size={32} color="#0F172A" strokeWidth={2} />
+          <TrendingUpIcon size={32} className="text-slate-900" strokeWidth={2} />
         </div>
         <p className={styles.progressValue}>
           <span className={styles.progressPercent}>{perf.progress}%</span>
           <span className={styles.progressLabel}>Complete</span>
         </p>
-        <Bar value={perf.progress} color="#00C853" height={12} />
+        <Bar value={perf.progress} color="var(--color-success)" height={12} />
       </section>
 
       <div className={styles.stats}>
         <StatCard
           className={styles.statBlue}
           title="Assessments"
-          icon={<FileTextIcon size={24} color="#155DFC" />}
-          value={`${assessments.completed}/${assessments.total}`}
-          caption={`Avg: ${pct(assessments.average)}`}
-          fill={ratio(assessments.completed, assessments.total)}
-          color="#155DFC"
+          icon={<FileTextIcon size={24} className="text-blue-600" />}
+          value={`${assessments.done}/${assessments.total}`}
+          caption="Completed"
+          fill={assessments.total ? (assessments.done / assessments.total) * 100 : 0}
+          color="var(--color-blue-600)"
         />
         <StatCard
           className={styles.statPurple}
           title="Mini Projects"
-          icon={<BookOpenIcon size={24} color="#9810FA" />}
-          value={`${miniProjects.completed}/${miniProjects.total}`}
-          caption={`Avg: ${pct(miniProjects.average)}`}
-          fill={ratio(miniProjects.completed, miniProjects.total)}
-          color="#9810FA"
+          icon={<BookOpenIcon size={24} className="text-purple-600" />}
+          value={`${scored.length}/${perf.miniProjects.length}`}
+          caption={`Graded · Avg: ${percent(miniAverage)}`}
+          fill={perf.miniProjects.length ? (scored.length / perf.miniProjects.length) * 100 : 0}
+          color="var(--color-purple-600)"
         />
         <StatCard
           className={styles.statGreen}
           title="Final Project"
-          icon={<AwardIcon size={24} color="#00A63E" />}
-          value={finalShown}
-          caption={finalProject.gradedAt ? "Graded" : finalProject.submittedAt ? "Awaiting grade" : humanize(finalProject.status) || "Not submitted"}
+          icon={<AwardIcon size={24} className="text-green-600" />}
+          value={percent(finalProject.score)}
+          caption={finalCaption}
           fill={finalProject.score ?? 0}
-          color="#00A63E"
+          color="var(--color-green-600)"
         />
         <StatCard
           className={styles.statOrange}
-          title="Modules Completed"
-          icon={<CircleCheckIcon size={24} color="#F54900" />}
-          value={`${modules.completed}/${modules.total}`}
-          caption={perf.mcq.percent != null ? `Quiz score: ${pct(perf.mcq.percent)}` : "No quiz attempts yet"}
-          fill={modules.rate ?? ratio(modules.completed, modules.total)}
-          color="#F54900"
+          title="Quiz Score"
+          icon={<CircleCheckIcon size={24} className="text-orange-600" />}
+          value={percent(quiz.percent)}
+          caption={`${quiz.earned}/${quiz.possible} points · pass rate ${percent(quiz.passRate)}`}
+          fill={quiz.percent ?? 0}
+          color="var(--color-orange-600)"
         />
       </div>
 
       <div className={styles.breakdowns}>
-        <Breakdown
-          className={styles.breakdownAssignments}
-          title="Assessment Performance Breakdown"
-          icon={<FileTextIcon size={20} color="#155DFC" strokeWidth={1.67} />}
-          items={assessments.items}
-          averageScore={assessments.average}
-          tone="blue"
-          scoreAlign="right"
-          empty="No assessments attempted yet."
-        />
+        <MiniProjects items={perf.miniProjects} average={miniAverage} />
 
         <div className={styles.side}>
-          <Breakdown
-            className={styles.breakdownMini}
-            title="Mini Projects Breakdown"
-            icon={<BookOpenIcon size={20} color="#9810FA" strokeWidth={1.67} />}
-            items={miniProjects.items}
-            averageScore={miniProjects.average}
-            tone="purple"
-            scoreAlign="left"
-            empty="No mini projects submitted yet."
-          />
-
           <section className={styles.final} aria-label="Final project score">
             <div className={styles.finalHead}>
               <span className={styles.finalIcon}>
-                <AwardIcon size={24} color="#00A63E" />
+                <AwardIcon size={24} className="text-green-600" />
               </span>
               <div>
                 <h3 className={styles.finalTitle}>Final Project Score</h3>
                 <p className={styles.finalLabel}>
-                  {finalProject.title ?? "Final project"}
-                  {finalProject.submittedAt ? ` · submitted ${shortDate(finalProject.submittedAt)}` : ""}
+                  {finalProject.submittedAt ? `Submitted: ${formatDate(finalProject.submittedAt)}` : finalCaption}
                 </p>
               </div>
             </div>
-            <p className={styles.finalScore}>{finalShown}</p>
+            <p className={styles.finalScore}>{percent(finalProject.score)}</p>
             <div className={styles.finalBar}>
-              <Bar value={finalProject.score ?? 0} color="#00A63E" height={12} />
+              <Bar value={finalProject.score ?? 0} color="var(--color-green-600)" height={12} />
             </div>
           </section>
         </div>
       </div>
     </div>
+  );
+}
+
+export default function PerformancePanel({ studentId, enrollmentId }: { studentId: string; enrollmentId: string }) {
+  const performance = usePerformance(studentId, enrollmentId);
+  return (
+    <QueryState query={performance} errorTitle="Couldn't load performance" loading={<LoadingState variant="block" />}>
+      {(perf) => <PerformanceView perf={perf} />}
+    </QueryState>
   );
 }

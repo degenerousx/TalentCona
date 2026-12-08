@@ -1,15 +1,26 @@
 import Link from "next/link";
 import { StarIcon } from "@/components/icons";
-import { minutesLabel, shortDate, type MentorProgramDetail } from "../api";
+import type { MentorProgramDetail } from "../api";
+import { formatDate } from "../data/students";
 import styles from "./MentorPerformance.module.css";
 
-export default function MentorPerformance({ detail }: { detail: MentorProgramDetail }) {
+/** 45 → "45 mins", 178 → "2 hrs 58 mins", null → "—". */
+export function minutes(m: number | null) {
+  if (m == null) return "—";
+  const total = Math.round(m);
+  if (total < 60) return `${total} ${total === 1 ? "min" : "mins"}`;
+  const h = Math.floor(total / 60);
+  const rest = total % 60;
+  return `${h} ${h === 1 ? "hr" : "hrs"}${rest ? ` ${rest} ${rest === 1 ? "min" : "mins"}` : ""}`;
+}
+
+/** Sessions, durations, response time and rating in one program, and its mentees. */
+export default function MentorPerformance({ detail: d }: { mentorId: string; detail: MentorProgramDetail }) {
   const stats = [
-    { label: "Sessions Completed", value: String(detail.sessionsCompleted), tone: styles.blue },
-    { label: "Avg Duration", value: minutesLabel(detail.averageDuration) ?? "—", tone: styles.purple },
-    { label: "Response Time", value: minutesLabel(detail.averageResponse) ?? "—", tone: styles.green },
+    { label: "Sessions Completed", value: String(d.sessionsCompleted), tone: styles.blue },
+    { label: "Avg Duration", value: minutes(d.avgDurationMinutes), tone: styles.purple },
+    { label: "Response Time", value: minutes(d.avgResponseMinutes), tone: styles.green },
   ];
-  const rating = detail.averageRating;
 
   return (
     <div className={styles.panel}>
@@ -22,41 +33,43 @@ export default function MentorPerformance({ detail }: { detail: MentorProgramDet
         ))}
         <div className={`${styles.stat} ${styles.yellow}`}>
           <p className={styles.label}>Satisfaction</p>
-          <p className={styles.rating} aria-label={rating != null ? `${rating} out of 5` : "Not rated yet"}>
-            <StarIcon size={24} color="#F0B100" />
-            <span>{rating != null ? Math.round(rating * 10) / 10 : "—"}</span>
-          </p>
+          {d.averageRating != null ? (
+            <p className={styles.rating} aria-label={`${d.averageRating} out of 5`}>
+              <StarIcon size={24} color="#F0B100" />
+              <span>{Number.isInteger(d.averageRating) ? d.averageRating : d.averageRating.toFixed(1)}</span>
+            </p>
+          ) : (
+            <p className={styles.value}>—</p>
+          )}
         </div>
       </div>
 
       <h2 className={styles.heading}>Current Mentees</h2>
 
       <div className={styles.listWrap}>
-        {detail.mentees.length > 0 ? (
+        {d.mentees.length > 0 ? (
           <ul className={styles.list}>
-            {detail.mentees.map((m, i) => (
-              <li key={m.id ?? `${m.name}-${i}`} className={styles.mentee}>
+            {d.mentees.map((m) => (
+              <li key={m.id} className={styles.mentee}>
                 <div className={styles.who}>
                   <span className={styles.avatar} aria-hidden="true">
                     {m.name.trim().charAt(0).toUpperCase()}
                   </span>
                   <div className={styles.text}>
-                    {m.id ? (
-                      <Link href={m.enrollmentId ? `/user-management/${m.id}/${m.enrollmentId}` : `/user-management/${m.id}`} className={`${styles.name} ${styles.nameLink}`}>
-                        {m.name}
-                      </Link>
-                    ) : (
-                      <span className={styles.name}>{m.name}</span>
-                    )}
-                    {m.progress != null && <span className={styles.meta}>Progress: {Math.round(m.progress)}%</span>}
+                    <Link href={`/user-management/${m.id}`} className={`${styles.name} ${styles.nameLink}`}>
+                      {m.name}
+                    </Link>
+                    <span className={styles.meta}>Progress: {m.progress}%</span>
                   </div>
                 </div>
-                <span className={styles.meta}>Last session: {m.lastSessionAt ? <time dateTime={m.lastSessionAt}>{shortDate(m.lastSessionAt)}</time> : "none yet"}</span>
+                <span className={styles.meta}>
+                  Last session: {m.lastSessionAt ? <time dateTime={m.lastSessionAt.toISOString()}>{formatDate(m.lastSessionAt)}</time> : "none yet"}
+                </span>
               </li>
             ))}
           </ul>
         ) : (
-          <p className={styles.none}>No mentees assigned yet.</p>
+          <p className={styles.none}>No mentees in this program yet.</p>
         )}
       </div>
     </div>

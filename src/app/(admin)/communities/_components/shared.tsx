@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ChevronDown, EllipsisVertical, type LucideIcon } from "lucide-react";
+import { ChevronDown, EllipsisVertical, Smile, type LucideIcon } from "lucide-react";
 import { Pill } from "@/components/ui/Pill";
 import { tabId, panelId } from "@/components/ui/Tabs";
 import { cn } from "@/lib/cn";
@@ -88,6 +88,75 @@ export function ActionMenu({ label, items }: { label: string; items: MenuItem[] 
               className={cn(itemClasses, item.danger && "text-red-600 hover:text-red-700")}
             >
               {item.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * The "Add reaction" button and its emoji box. The backend doesn't decide the
+ * reaction keys (there is no reaction-keys endpoint), so the choices are the
+ * local `REACTION_EMOJIS`. `fixed` like `ActionMenu`, so the chat card's
+ * `overflow-hidden` doesn't clip it.
+ */
+export function ReactionPicker({
+  emojis,
+  disabled,
+  onPick,
+}: {
+  emojis: readonly string[];
+  disabled?: boolean;
+  onPick: (emoji: string) => void;
+}) {
+  const { open, setOpen, ref } = usePopover();
+  const [pos, setPos] = useState<React.CSSProperties>({});
+
+  useEffect(() => {
+    if (!open) return;
+    const close = () => setOpen(false);
+    window.addEventListener("scroll", close, true);
+    window.addEventListener("resize", close);
+    return () => {
+      window.removeEventListener("scroll", close, true);
+      window.removeEventListener("resize", close);
+    };
+  }, [open, setOpen]);
+
+  return (
+    <div ref={ref} className="relative w-fit">
+      <button
+        type="button"
+        aria-label="Add reaction"
+        aria-haspopup="true"
+        aria-expanded={open}
+        disabled={disabled}
+        onClick={(e) => {
+          const r = e.currentTarget.getBoundingClientRect();
+          const roomBelow = window.innerHeight - r.bottom > 64;
+          setPos(roomBelow ? { top: r.bottom + 4, left: r.left } : { bottom: window.innerHeight - r.top + 4, left: r.left });
+          setOpen((o) => !o);
+        }}
+        className="grid size-7 place-items-center rounded-full border border-gray-200 text-gray-500 hover:bg-gray-50 disabled:opacity-50"
+      >
+        <Smile aria-hidden className="size-4" />
+      </button>
+      {open && (
+        <div role="group" aria-label="Choose a reaction" style={pos} className="fixed z-20 flex gap-1 rounded-lg border border-gray-200 bg-white p-1.5 shadow-sm">
+          {emojis.map((emoji) => (
+            <button
+              key={emoji}
+              type="button"
+              aria-label={`React with ${emoji}`}
+              onClick={() => {
+                setOpen(false);
+                onPick(emoji);
+              }}
+              className="grid size-8 place-items-center rounded-md text-lg hover:bg-gray-100"
+            >
+              {emoji}
             </button>
           ))}
         </div>

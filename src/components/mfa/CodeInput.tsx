@@ -41,11 +41,11 @@ export function CodeInput({
             className={cn(
               "grid h-14 place-items-center rounded-lg border bg-white text-2xl font-semibold text-[#0b1026] shadow-[0_1px_2px_rgba(0,0,0,0.05)] transition",
               invalid ? "border-danger/60" : "border-[#e2e2ea]",
-              focused && i === active && !invalid && "border-brand shadow-[0_0_0_3px_rgba(48,42,145,0.12)]",
+              focused && i === active && !invalid && "border-primary shadow-[0_0_0_3px_rgba(48,42,145,0.12)]",
               disabled && "opacity-60",
             )}
           >
-            {value[i] ?? (focused && i === active ? <span className="h-6 w-px animate-pulse bg-brand" /> : null)}
+            {value[i] ?? (focused && i === active ? <span className="h-6 w-px animate-pulse bg-primary" /> : null)}
           </div>
         ))}
       </div>

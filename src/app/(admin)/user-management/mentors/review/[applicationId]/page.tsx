@@ -1,12 +1,11 @@
 import type { Metadata } from "next";
 import MentorReview from "../../../_components/mentors/MentorReview";
 
-/** `applicationId` is the mentor's user id: review actions are POST /mentors/admin/:mentorId/…. */
 type Params = { params: Promise<{ applicationId: string }> };
 
 export const metadata: Metadata = { title: "Mentor Details · TalentCona" };
 
+/** `applicationId` is the mentor's user id — the id every `/mentors/admin/:mentorId` endpoint takes. */
 export default async function MentorReviewPage({ params }: Params) {
-  const { applicationId } = await params;
-  return <MentorReview mentorId={applicationId} />;
+  return <MentorReview mentorId={(await params).applicationId} />;
 }

@@ -356,6 +356,23 @@ export function usePrograms({ schoolId, page }: { schoolId?: string; page: numbe
   });
 }
 
+/** Titles of every program in a school, to warn about a duplicate name (team lead, 2026-12-04). */
+export function useSchoolProgramTitles(schoolId: string) {
+  return useQuery({
+    queryKey: [ROOT, "programs", "titles", schoolId],
+    enabled: !!schoolId,
+    queryFn: async () => {
+      const res = await api<Page<ApiProgram>>("/programs/admin", { query: { page: 1, pageSize: 100, schoolId } });
+      return res.items.map((p) => ({ id: p.id, title: p.title }));
+    },
+    staleTime: 60_000,
+  });
+}
+
+/** Lessons students can see: those in published modules. A program needs at least one to be published. */
+export const publishedLessonCount = (program: ProgramDetail) =>
+  program.modulesList.filter((m) => m.status === "Published").reduce((n, m) => n + m.lessons.length, 0);
+
 /**
  * One program with everything the detail page shows. Three requests: the
  * program (header + rubrics), its modules (the list carries each module's
