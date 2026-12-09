@@ -150,9 +150,16 @@ export const SPONSORS: Sponsor[] = [
 
 /** New students start as "Pending Super Admin Approval" until a Super Admin confirms payment. */
 export const AWAITING_APPROVAL = "Pending Super Admin Approval";
-export type TalentStatus = "Active" | "Completed" | "Pending" | typeof AWAITING_APPROVAL;
-/** Statuses an admin can pick by hand (approval is a separate Super Admin action). */
-export const SETTABLE_STATUSES = ["Pending", "Active", "Completed"] as const;
+/** A Pending student an admin has activated; a Super Admin must approve before they become Active. */
+export const ACTIVATION_PENDING = "Activated – Pending Super Admin Approval";
+export type TalentStatus = "Active" | "Completed" | "Pending" | typeof AWAITING_APPROVAL | typeof ACTIVATION_PENDING;
+/** Statuses only a Super Admin's Approve can move a student out of. */
+export const needsApproval = (s: TalentStatus) => s === AWAITING_APPROVAL || s === ACTIVATION_PENDING;
+/**
+ * The Status dropdown. Any admin can move a student into "Pending Super Admin
+ * Approval"; only a Super Admin's Approve moves them out of it.
+ */
+export const STATUS_OPTIONS = [AWAITING_APPROVAL, "Pending", "Active", "Completed"] as const;
 /** A sponsored student. Linked to a sponsor by id, so renaming a sponsor keeps the link. */
 export type SponsoredTalent = {
   id: string;
@@ -169,8 +176,10 @@ export type SponsoredTalent = {
   status: TalentStatus;
   /** Who added the student and when (shown while approval is pending). */
   addedBy?: { by: string; at: string };
-  /** The Super Admin who confirmed payment and approved the record. */
-  approval?: { by: string; at: string };
+  /** The admin who clicked Activate on a Pending student, and when. */
+  activatedBy?: { by: string; at: string };
+  /** The Super Admin who approved the record: a payment (new student) or an activation. */
+  approval?: { by: string; at: string; kind?: "payment" | "activation" };
   cohort: string;
   startDate: string;
   progress: number;

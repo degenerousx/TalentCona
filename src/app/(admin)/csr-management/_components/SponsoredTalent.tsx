@@ -1,12 +1,12 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { ArrowRightLeft, Building2, Clock, Eye, FileSpreadsheet, Pencil, Plus, ShieldCheck, UserPlus } from "lucide-react";
+import { ArrowRightLeft, Building2, Clock, Eye, Power, FileSpreadsheet, Pencil, Plus, ShieldCheck, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/cn";
 import { useCurrentAdmin } from "@/lib/currentAdmin";
 import { useSession } from "@/lib/session";
-import { AWAITING_APPROVAL, COHORTS, MENTORS, PROGRAMS, SETTABLE_STATUSES, usd, type Sponsor, type SponsoredTalent, type SponsorshipType, type TalentStatus } from "./data";
+import { ACTIVATION_PENDING, AWAITING_APPROVAL, COHORTS, MENTORS, PROGRAMS, STATUS_OPTIONS, needsApproval, usd, type Sponsor, type SponsoredTalent, type SponsorshipType, type TalentStatus } from "./data";
 import { Badge, Bar, Btn, Empty, Field, InfoTile, Input, Modal, Panel, Select, Toolbar, card } from "./ui";
 import { nowIso, when } from "./AdminUpdates";
 import { BulkStudents } from "./BulkStudents";
@@ -21,7 +21,7 @@ const mentorName = (id?: string) => MENTORS.find((m) => m.id === id)?.name ?? "N
  * Mock only: local state, no API calls.
  */
 
-const STATUS = ["All", "Active", "Completed", "Pending", AWAITING_APPROVAL] as const;
+const STATUS = ["All", "Active", "Completed", "Pending", AWAITING_APPROVAL, ACTIVATION_PENDING] as const;
 const TYPE = ["All", "Full", "Partial"] as const;
 const th = "bg-[#f9fafb]/60 px-4 py-3 text-left text-xs leading-4 font-semibold tracking-[0.6px] text-[#6a7282] uppercase";
 const td = "px-4 py-3";
@@ -60,7 +60,12 @@ export function SponsoredTalentTab({ talents, setTalents, sponsors }: Props) {
 
   const takenEmails = (exceptId?: string) => talents.filter((t) => t.id !== exceptId).map((t) => t.email.toLowerCase());
   const update = (id: string, patch: (t: SponsoredTalent) => SponsoredTalent) => setTalents((ts) => ts.map((t) => (t.id === id ? patch(t) : t)));
-  const awaiting = talents.filter((t) => t.status === AWAITING_APPROVAL).length;
+  const awaiting = talents.filter((t) => needsApproval(t.status)).length;
+  /** Admin activates a Pending student; it waits for a Super Admin to approve. */
+  const activate = (t: SponsoredTalent) => {
+    update(t.id, (x) => ({ ...x, status: ACTIVATION_PENDING, activatedBy: { by: me, at: nowIso() }, approval: undefined }));
+    toast.success(`${t.name} activated. Waiting for Super Admin approval.`);
+  };
   const added = (list: SponsoredTalent[]) => {
     setTalents((ts) => [...list, ...ts]);
     setJustAdded(list);
@@ -83,14 +88,20 @@ export function SponsoredTalentTab({ talents, setTalents, sponsors }: Props) {
           <ShieldCheck className="size-5 shrink-0 text-[#c6005c]" />
           <p className="flex-1 text-sm text-[#a2004c]">
             {isSuper
-              ? `${awaiting} ${awaiting === 1 ? "student is" : "students are"} waiting for your approval. Confirm the payment has been made, then approve each record.`
-              : `${awaiting} ${awaiting === 1 ? "student is" : "students are"} pending Super Admin approval. Only a Super Admin can approve them once payment is confirmed.`}
+              ? `${awaiting} ${awaiting === 1 ? "student is" : "students are"} waiting for your approval (new students and activations). Review each one, then approve it.`
+              : `${awaiting} ${awaiting === 1 ? "student is" : "students are"} pending Super Admin approval. Only a Super Admin can approve them.`}
           </p>
-          {status !== AWAITING_APPROVAL && (
-            <button type="button" onClick={() => setStatus(AWAITING_APPROVAL)} className="text-sm font-semibold text-[#c6005c] hover:underline">
-              {isSuper ? "Review pending" : "Show pending"}
-            </button>
-          )}
+          <span className="flex gap-4">
+            {([AWAITING_APPROVAL, ACTIVATION_PENDING] as const).map(
+              (s) =>
+                status !== s &&
+                talents.some((t) => t.status === s) && (
+                  <button key={s} type="button" onClick={() => setStatus(s)} className="text-sm font-semibold text-[#c6005c] hover:underline">
+                    {s === AWAITING_APPROVAL ? "Show new students" : "Show activations"}
+                  </button>
+                ),
+            )}
+          </span>
         </div>
       )}
       <div className="flex flex-wrap justify-end gap-3">
@@ -136,7 +147,17 @@ export function SponsoredTalentTab({ talents, setTalents, sponsors }: Props) {
                   <td className={td}>
                     <Badge>{t.status}</Badge>
                   </td>
-                  <td className={td}>
+                  <td className={cn(td, "whitespace-nowrap")}>
+                    {t.status === "Pending" && (
+                      <button
+                        type="button"
+                        aria-label={`Activate ${t.name}`}
+                        onClick={() => activate(t)}
+                        className="mr-1 inline-flex items-center gap-1 rounded-[8px] border border-[#c6d2ff] px-2.5 py-1 text-xs font-medium text-[#432dd7] hover:bg-[#eef2ff]"
+                      >
+                        <Power className="size-3" /> Activate
+                      </button>
+                    )}
                     <button type="button" aria-label={`View ${t.name}`} onClick={() => setOpenId(t.id)} className="rounded-[8px] p-1.5 text-[#6a7282] hover:bg-slate-100">
                       <Eye className="size-3.5" />
                     </button>
@@ -210,12 +231,16 @@ export function SponsoredTalentTab({ talents, setTalents, sponsors }: Props) {
           takenEmails={takenEmails(open.id)}
           onClose={() => setOpenId(null)}
           onSave={(d) => {
-            update(open.id, (t) => withSponsor({ ...t, ...d, sponsorId: t.sponsorId }, d.sponsorId));
+            // Sent back for approval: the earlier approval no longer applies.
+            update(open.id, (t) => withSponsor({ ...t, ...d, sponsorId: t.sponsorId, approval: needsApproval(d.status) ? undefined : t.approval }, d.sponsorId));
             toast.success("Saved (design preview: nothing is stored)");
           }}
           onApprove={() => {
-            update(open.id, (t) => ({ ...t, status: "Active", approval: { by: me, at: nowIso() } }));
+            update(open.id, (t) => ({ ...t, status: "Active", approval: { by: me, at: nowIso(), kind: t.status === ACTIVATION_PENDING ? "activation" : "payment" } }));
             toast.success(`${open.name} approved and now Active`);
+          }}
+          onActivate={() => {
+            activate(open);
           }}
           onReassign={(sponsorId) => {
             update(open.id, (t) => withSponsor(t, sponsorId));
@@ -293,8 +318,11 @@ const fromDraft = (d: StudentDraft) => ({
   ...d, name: d.name.trim(), email: d.email.trim(), phone: d.phone.trim(), pledged: amount(d.pledged), received: amount(d.received || "0"),
 });
 
-/** `adding`: new students always start pending approval, so there's no status to pick. */
-function StudentFields({ d, set, sponsors, adding }: { d: StudentDraft; set: (p: Partial<StudentDraft>) => void; sponsors: Sponsor[]; adding?: boolean }) {
+/**
+ * `adding`: new students always start pending approval, so there's no status to pick.
+ * `locked`: the saved record is awaiting approval, which only a Super Admin's Approve can change.
+ */
+function StudentFields({ d, set, sponsors, adding, locked }: { d: StudentDraft; set: (p: Partial<StudentDraft>) => void; sponsors: Sponsor[]; adding?: boolean; locked?: boolean }) {
   return (
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
       <Field label="Full Name *">
@@ -347,16 +375,17 @@ function StudentFields({ d, set, sponsors, adding }: { d: StudentDraft; set: (p:
             <Badge>{AWAITING_APPROVAL}</Badge>
           </p>
         </div>
-      ) : d.status === AWAITING_APPROVAL ? (
+      ) : locked ? (
         <Field label="Status">
-          <Select value={d.status} disabled options={[AWAITING_APPROVAL]} aria-describedby="status-locked" />
+          <Select value={d.status} disabled options={[d.status]} aria-describedby="status-locked" />
           <span id="status-locked" className="text-xs text-[#6a7282]">
             Only a Super Admin can change this, by approving the record.
           </span>
         </Field>
       ) : (
         <Field label="Status *">
-          <Select value={d.status} onChange={(e) => set({ status: e.target.value as TalentStatus })} options={[...SETTABLE_STATUSES]} />
+          <Select value={d.status} onChange={(e) => set({ status: e.target.value as TalentStatus })} options={[...STATUS_OPTIONS]} />
+          {d.status === AWAITING_APPROVAL && <span className="text-xs text-[#6a7282]">The student will need Super Admin approval again.</span>}
         </Field>
       )}
       <Field label="Start Date *">
@@ -486,6 +515,7 @@ function TalentPanel({
   onClose,
   onSave,
   onApprove,
+  onActivate,
   onReassign,
 }: {
   t: SponsoredTalent;
@@ -496,11 +526,13 @@ function TalentPanel({
   onClose: () => void;
   onSave: (d: ReturnType<typeof fromDraft>) => void;
   onApprove: () => void;
+  onActivate: () => void;
   onReassign: (sponsorId: string) => void;
 }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<StudentDraft>(toDraft(t));
   const [paid, setPaid] = useState(false);
+  const activation = t.status === ACTIVATION_PENDING;
   const [error, setError] = useState<string | null>(null);
   const [reassignTo, setReassignTo] = useState(t.sponsorId);
 
@@ -516,12 +548,12 @@ function TalentPanel({
             setError(err);
             if (err) return;
             // The status of a record awaiting approval only changes through Approve.
-            onSave({ ...fromDraft(draft), status: t.status === AWAITING_APPROVAL ? AWAITING_APPROVAL : draft.status });
+            onSave({ ...fromDraft(draft), status: needsApproval(t.status) ? t.status : draft.status });
             setEditing(false);
           }}
         >
           <h3 className="text-base font-bold text-[#101828]">Edit Information</h3>
-          <StudentFields d={draft} set={(p) => setDraft((x) => ({ ...x, ...p }))} sponsors={sponsors} />
+          <StudentFields d={draft} set={(p) => setDraft((x) => ({ ...x, ...p }))} sponsors={sponsors} locked={needsApproval(t.status)} />
           {error && (
             <p role="alert" className="text-sm text-[#c10007]">
               {error}
@@ -543,20 +575,21 @@ function TalentPanel({
         </form>
       ) : (
         <div className="flex flex-col gap-6">
-          {t.status === AWAITING_APPROVAL ? (
+          {needsApproval(t.status) ? (
             <section aria-labelledby="approval-heading" className="rounded-[12px] border border-[#fccee8] bg-[#fdf2f8] p-4">
               <h3 id="approval-heading" className="flex items-center gap-2 text-sm font-semibold text-[#a2004c]">
-                <Clock className="size-4" /> Payment confirmation pending
+                <Clock className="size-4" /> {activation ? "Activation pending Super Admin approval" : "Payment confirmation pending"}
               </h3>
               <p className="mt-1 text-sm text-[#a2004c]">
-                {t.addedBy ? `Added by ${t.addedBy.by} on ${when(t.addedBy.at)}. ` : ""}
-                This record needs Super Admin approval once the payment has been confirmed.
+                {activation
+                  ? `${t.activatedBy ? `Activated by ${t.activatedBy.by} on ${when(t.activatedBy.at)}. ` : ""}The student stays pending until a Super Admin reviews and approves the activation.`
+                  : `${t.addedBy ? `Added by ${t.addedBy.by} on ${when(t.addedBy.at)}. ` : ""}This record needs Super Admin approval once the payment has been confirmed.`}
               </p>
               {isSuper ? (
                 <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                   <label className="flex items-center gap-2 text-sm text-[#364153]">
                     <input type="checkbox" checked={paid} onChange={(e) => setPaid(e.target.checked)} className="size-4 accent-[#722fff]" />
-                    I&apos;ve confirmed the payment has been made
+                    {activation ? "I've reviewed this activation" : "I've confirmed the payment has been made"}
                   </label>
                   <Btn className="flex items-center justify-center gap-2 px-4 py-2.5" disabled={!paid} onClick={onApprove}>
                     <ShieldCheck className="size-4" /> Approve
@@ -569,9 +602,18 @@ function TalentPanel({
           ) : (
             t.approval && (
               <p className="flex items-center gap-2 rounded-[12px] border border-[#b9f8cf] bg-[#f0fdf4] px-4 py-3 text-sm text-[#008236]">
-                <ShieldCheck className="size-4 shrink-0" /> Payment confirmed and approved by {t.approval.by} on {when(t.approval.at)}
+                <ShieldCheck className="size-4 shrink-0" /> {t.approval.kind === "activation" ? "Activation approved" : "Payment confirmed and approved"} by {t.approval.by} on{" "}
+                {when(t.approval.at)}
               </p>
             )
+          )}
+          {t.status === "Pending" && (
+            <div className="flex flex-col gap-3 rounded-[12px] border border-[#c6d2ff] bg-[#eef2ff] p-4 sm:flex-row sm:items-center sm:justify-between">
+              <p className="text-sm text-[#432dd7]">This student is Pending. Activating them sends the activation to a Super Admin for approval.</p>
+              <Btn className="flex shrink-0 items-center justify-center gap-2 px-4 py-2.5" onClick={onActivate}>
+                <Power className="size-4" /> Activate
+              </Btn>
+            </div>
           )}
           <div className="flex items-center justify-between gap-3">
             <h3 className="text-sm font-semibold text-[#101828]">Student Details</h3>
