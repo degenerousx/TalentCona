@@ -103,6 +103,22 @@ test.describe("sponsors", () => {
     await expect(page.getByRole("article").filter({ hasText: "Lagos Tech Trust" })).toContainText("$9,000");
   });
 
+  test("click Sponsorship Arrangements to see the sponsor's students", async ({ page }) => {
+    await page.getByRole("button", { name: "TechBridge Foundation" }).click();
+    const panel = page.getByRole("dialog", { name: "TechBridge Foundation" });
+    const toggle = panel.getByRole("button", { name: /6 talents · 2026-01-15 → 2026-12-31/ });
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    const list = panel.getByRole("list", { name: "Students sponsored by TechBridge Foundation" });
+    await expect(list.getByRole("listitem")).toHaveCount(4);
+    await expect(list.getByRole("listitem").first()).toContainText("TLT-001Chisom Okeke");
+    await expect(list).toContainText("$2,250 of $3,000");
+    await expect(list).toContainText("Pending Super Admin Approval");
+    await toggle.click();
+    await expect(list).toHaveCount(0);
+  });
+
   test("edit a sponsor and record admin updates", async ({ page }) => {
     await page.getByRole("button", { name: "TechBridge Foundation" }).click();
     const panel = page.getByRole("dialog", { name: "TechBridge Foundation" });

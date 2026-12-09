@@ -1,11 +1,11 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Building2, Calendar, Globe, Heart, Mail, Pencil, Phone, Plus, User } from "lucide-react";
+import { Building2, Calendar, ChevronDown, Globe, Heart, Mail, Pencil, Phone, Plus, User } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/cn";
 import { useCurrentAdmin } from "@/lib/currentAdmin";
-import { SPONSOR_UPDATES, usd, type AdminUpdate, type Sponsor } from "./data";
+import { SPONSOR_UPDATES, usd, type AdminUpdate, type Sponsor, type SponsoredTalent } from "./data";
 import { Badge, Btn, Empty, InfoTile, Panel, PathChip, StatBox, Tag, Toolbar, card } from "./ui";
 import { SubmissionDetails } from "./Submission";
 import { AdminUpdates, LastWorked, lastActivity, nowIso } from "./AdminUpdates";
@@ -16,7 +16,15 @@ let seq = 500;
 const TYPE = ["All", "Corporate", "Individual"] as const;
 
 /** Sponsors are owned by the page (CsrView) so Sponsored Talent sees new and edited sponsors. */
-export function SponsorsTab({ sponsors, setSponsors }: { sponsors: Sponsor[]; setSponsors: React.Dispatch<React.SetStateAction<Sponsor[]>> }) {
+export function SponsorsTab({
+  sponsors,
+  setSponsors,
+  talents,
+}: {
+  sponsors: Sponsor[];
+  setSponsors: React.Dispatch<React.SetStateAction<Sponsor[]>>;
+  talents: SponsoredTalent[];
+}) {
   const [updates, setUpdates] = useState<Record<string, AdminUpdate[]>>(SPONSOR_UPDATES);
   const [search, setSearch] = useState("");
   const [type, setType] = useState<(typeof TYPE)[number]>("All");
@@ -78,6 +86,7 @@ export function SponsorsTab({ sponsors, setSponsors }: { sponsors: Sponsor[]; se
         <SponsorPanel
           s={open}
           me={me}
+          students={talents.filter((t) => t.sponsorId === open.id)}
           updates={updates[open.id] ?? []}
           takenNames={namesExcept(open.id)}
           onClose={() => setOpenId(null)}
@@ -173,6 +182,7 @@ const ic = "size-[11px]";
 function SponsorPanel({
   s,
   me,
+  students,
   updates,
   takenNames,
   onClose,
@@ -182,6 +192,8 @@ function SponsorPanel({
 }: {
   s: Sponsor;
   me: string;
+  /** Students assigned to this sponsor on the Sponsored Talent tab. */
+  students: SponsoredTalent[];
   updates: AdminUpdate[];
   takenNames: string[];
   onClose: () => void;
@@ -190,6 +202,7 @@ function SponsorPanel({
   onEditUpdate: (id: string, text: string) => void;
 }) {
   const [editing, setEditing] = useState(false);
+  const [showStudents, setShowStudents] = useState(false);
   return (
     <Panel open onClose={onClose} lead={<SponsorAvatar />} eyebrow={`${s.orgType} · ${s.id}`} title={s.name} badge={<Badge>{s.status}</Badge>}>
       <div className="mb-5">
@@ -236,11 +249,56 @@ function SponsorPanel({
           </div>
           <div>
             <h3 className="text-sm font-semibold text-[#101828]">Sponsorship Arrangements</h3>
-            <div className="mt-3 flex items-center justify-between rounded-[12px] border border-[#e5e7eb] p-3">
-              <p className="text-xs text-[#99a1af]">
-                {s.talents} {s.talents === 1 ? "talent" : "talents"} · {s.start} → {s.end}
-              </p>
-              <Badge>{s.status}</Badge>
+            <div className="mt-3 overflow-hidden rounded-[12px] border border-[#e5e7eb]">
+              <button
+                type="button"
+                aria-expanded={showStudents}
+                aria-controls="sponsor-students"
+                onClick={() => setShowStudents((v) => !v)}
+                className="flex w-full items-center justify-between gap-3 p-3 text-left hover:bg-[#faf5ff]"
+              >
+                <span className="flex flex-col">
+                  <span className="text-xs text-[#99a1af]">
+                    {s.talents} {s.talents === 1 ? "talent" : "talents"} · {s.start} → {s.end}
+                  </span>
+                  <span className="text-xs font-medium text-primary">
+                    {showStudents ? "Hide students" : `View students (${students.length})`}
+                  </span>
+                </span>
+                <span className="flex items-center gap-2">
+                  <Badge>{s.status}</Badge>
+                  <ChevronDown className={cn("size-4 text-[#6a7282] transition-transform", showStudents && "rotate-180")} />
+                </span>
+              </button>
+              {showStudents && (
+                <div id="sponsor-students" className="border-t border-[#e5e7eb]">
+                  {students.length === 0 ? (
+                    <p className="p-3 text-sm text-[#6a7282]">No students are assigned to this sponsor yet. Assign them on the Sponsored Talent tab.</p>
+                  ) : (
+                    <ul aria-label={`Students sponsored by ${s.name}`} className="flex flex-col divide-y divide-[#f3f4f6]">
+                      {students.map((t) => (
+                        <li key={t.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-3 py-2.5">
+                          <span className="flex min-w-0 flex-col">
+                            <span className="text-sm font-medium text-[#101828]">
+                              <span className="mr-1.5 font-mono text-xs font-normal text-[#6a7282]">{t.id}</span>
+                              {t.name}
+                            </span>
+                            <span className="truncate text-xs text-[#6a7282]">
+                              {t.email} · {t.program} · {t.type}
+                            </span>
+                          </span>
+                          <span className="flex items-center gap-3">
+                            <span className="text-xs text-[#4a5565]">
+                              {usd(t.received)} of {usd(t.pledged)}
+                            </span>
+                            <Badge>{t.status}</Badge>
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              )}
             </div>
           </div>
           <hr className="border-[#f3f4f6]" />
