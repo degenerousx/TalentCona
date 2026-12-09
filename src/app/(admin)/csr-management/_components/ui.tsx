@@ -12,6 +12,7 @@ const BADGE: Record<string, string> = {
   Confirmed: "bg-[#f0fdf4] border-[#b9f8cf] text-[#008236]",
   Completed: "bg-[#eff6ff] border-[#bedbff] text-[#1447e6]",
   Pending: "bg-[#fffbeb] border-[#fee685] text-[#bb4d00]",
+  "Pending Super Admin Approval": "bg-[#fdf2f8] border-[#fccee8] text-[#c6005c]",
   Rejected: "bg-[#fef2f2] border-[#ffc9c9] text-[#c10007]",
   Full: "bg-[#faf5ff] border-[#e9d4ff] text-[#8200db]",
   Partial: "bg-[#fff7ed] border-[#ffd6a8] text-[#ca3500]",

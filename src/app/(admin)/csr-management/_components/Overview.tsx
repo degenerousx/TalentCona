@@ -3,7 +3,7 @@
 import { ArrowUpRight, Award, Banknote, CircleCheck, Clock, DollarSign, Target, Timer, Users } from "lucide-react";
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Legend, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { cn } from "@/lib/cn";
-import { BY_CAREER_PATH, CONTRIBUTIONS, PAYMENTS, REQUESTS, REQUEST_UPDATES, SPONSORS, STATUS_SPLIT, usd, usdK, type SponsoredTalent } from "./data";
+import { AWAITING_APPROVAL, BY_CAREER_PATH, CONTRIBUTIONS, PAYMENTS, REQUESTS, REQUEST_UPDATES, SPONSORS, STATUS_SPLIT, usd, usdK, type SponsoredTalent } from "./data";
 import { card } from "./ui";
 import type { CsrTab } from "./CsrView";
 
@@ -166,6 +166,7 @@ export function Overview({ onOpen, talents }: { onOpen: (tab: CsrTab) => void; t
           <h2 className={h2}>Pending Actions</h2>
           <ul className="mt-4 flex flex-col gap-3">
             {[
+              { label: "Students pending Super Admin approval", n: talents.filter((t) => t.status === AWAITING_APPROVAL).length, tab: "talent" as const },
               { label: "Payment pending verification", n: pendingPayments, tab: "payments" as const },
               { label: "Sponsorship requests not worked on yet", n: pendingRequests, tab: "requests" as const },
             ].map((a) => (
