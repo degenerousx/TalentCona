@@ -3,19 +3,20 @@
 import { useMemo, useRef, useState } from "react";
 import { AlertCircle, CheckCircle2, Download, FileSpreadsheet, RefreshCw, Trash2, UploadCloud } from "lucide-react";
 import { cn } from "@/lib/cn";
-import { COHORTS, MENTORS, PROGRAMS, type Sponsor, type SponsoredTalent, type SponsorshipType } from "./data";
+import { AWAITING_APPROVAL, COHORTS, MENTORS, PROGRAMS, usd, type Sponsor, type SponsoredTalent, type SponsorshipType } from "./data";
 import { Btn } from "./ui";
 import { nowIso } from "./AdminUpdates";
 
 /**
  * "Add Students in Bulk": upload an Excel sheet, review every student, assign
- * a sponsor and a mentor (all at once or one by one), then add them.
+ * a sponsor and a mentor (all at once or one by one), then add them. Every
+ * student added starts as "Pending Super Admin Approval".
  * Mock only: the file is read in the browser and nothing is sent anywhere.
  */
 
 /** Template columns, in order. * = required. */
-const COLUMNS = ["Full Name", "Email", "Phone", "Program", "Cohort", "Sponsorship Type", "Start Date", "Sponsor"] as const;
-const REQUIRED = ["Full Name", "Email", "Program", "Cohort", "Start Date"] as const;
+const COLUMNS = ["Full Name", "Email", "Phone", "Program", "Cohort", "Sponsorship Type", "Pledged (USD)", "Received (USD)", "Start Date", "Sponsor"] as const;
+const REQUIRED = ["Full Name", "Email", "Program", "Cohort", "Pledged (USD)", "Start Date"] as const;
 const MAX_ROWS = 500;
 
 type Row = {
@@ -27,6 +28,8 @@ type Row = {
   program: string;
   cohort: string;
   type: SponsorshipType;
+  pledged: number;
+  received: number;
   startDate: string;
   sponsorId: string;
   mentorId: string;
@@ -39,10 +42,10 @@ export async function downloadTemplate() {
   await writeXlsxFile(
     [
       COLUMNS.map((c) => ({ value: (REQUIRED as readonly string[]).includes(c) ? `${c} *` : c, fontWeight: "bold" as const })),
-      ["Ada Okafor", "ada.okafor@example.com", "+234 803 555 0101", "Software Engineering", "Cohort 5", "Full", "2027-01-15", "TechBridge Foundation"],
-      ["Bayo Ojo", "bayo.ojo@example.com", "", "Data Analytics", "Cohort 5", "Partial", "2027-01-15", ""],
+      ["Ada Okafor", "ada.okafor@example.com", "+234 803 555 0101", "Software Engineering", "Cohort 5", "Full", 3000, 1500, "2027-01-15", "TechBridge Foundation"],
+      ["Bayo Ojo", "bayo.ojo@example.com", "", "Data Analytics", "Cohort 5", "Partial", 600, 0, "2027-01-15", ""],
     ],
-    { columns: [{ width: 22 }, { width: 30 }, { width: 20 }, { width: 24 }, { width: 12 }, { width: 18 }, { width: 14 }, { width: 28 }] },
+    { columns: [{ width: 22 }, { width: 30 }, { width: 20 }, { width: 24 }, { width: 12 }, { width: 18 }, { width: 15 }, { width: 15 }, { width: 14 }, { width: 28 }] },
   ).toFile("talentcona-sponsored-students-template.xlsx");
 }
 
@@ -50,6 +53,12 @@ const clean = (v: unknown) => (v instanceof Date ? v.toISOString().slice(0, 10) 
 const norm = (v: string) => v.toLowerCase().replace(/\*/g, "").replace(/\s+/g, " ").trim();
 
 /** Excel dates arrive as Date objects; text dates are accepted as YYYY-MM-DD or DD/MM/YYYY. */
+/** "3,000", "$3000" or 3000 → 3000; anything else → NaN. */
+const toAmount = (v: string) => {
+  const t = v.replace(/[$,\s]/g, "");
+  return /^\d+(\.\d{1,2})?$/.test(t) ? Number(t) : NaN;
+};
+
 function toDate(v: string) {
   if (/^\d{4}-\d{2}-\d{2}$/.test(v)) return v;
   const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(v);
@@ -83,6 +92,8 @@ async function parse(file: File, sponsors: Sponsor[], existingEmails: string[]):
     const cohort = COHORTS.find((c) => norm(c) === norm(get("Cohort")));
     const typeText = get("Sponsorship Type");
     const type = (["Full", "Partial"] as const).find((t) => norm(t) === norm(typeText || "Full"));
+    const pledged = toAmount(get("Pledged (USD)"));
+    const received = get("Received (USD)") ? toAmount(get("Received (USD)")) : 0;
     const startDate = toDate(get("Start Date"));
     const sponsorText = get("Sponsor");
     const sponsor = sponsors.find((s) => norm(s.name) === norm(sponsorText));
@@ -93,13 +104,16 @@ async function parse(file: File, sponsors: Sponsor[], existingEmails: string[]):
     if (!program) errors.push(get("Program") ? `“${get("Program")}” isn't a TalentCona program` : "Program is missing");
     if (!cohort) errors.push(get("Cohort") ? `“${get("Cohort")}” isn't a cohort` : "Cohort is missing");
     if (!type) errors.push(`Sponsorship type must be Full or Partial`);
+    if (!(pledged > 0)) errors.push(get("Pledged (USD)") ? `Pledged “${get("Pledged (USD)")}” isn't an amount` : "Pledged amount is missing");
+    if (Number.isNaN(received)) errors.push(`Received “${get("Received (USD)")}” isn't an amount`);
+    else if (pledged > 0 && received > pledged) errors.push("Received is more than pledged");
     if (!startDate) errors.push(get("Start Date") ? `Start date “${get("Start Date")}” isn't a date` : "Start date is missing");
     if (sponsorText && !sponsor) errors.push(`Sponsor “${sponsorText}” isn't on the Sponsors list`);
     if (email) seen.add(email.toLowerCase());
 
     return {
       key, line, name, email, phone: get("Phone"), program: program ?? get("Program"), cohort: cohort ?? get("Cohort"),
-      type: type ?? "Full", startDate: startDate ?? "", sponsorId: sponsor?.id ?? "", mentorId: "", fileErrors: errors,
+      type: type ?? "Full", pledged: pledged > 0 ? pledged : 0, received: Number.isNaN(received) ? 0 : received, startDate: startDate ?? "", sponsorId: sponsor?.id ?? "", mentorId: "", fileErrors: errors,
     };
   });
 }
@@ -165,7 +179,9 @@ export function BulkStudents({
           </span>
           <div className="flex-1 text-sm">
             <p className="font-semibold text-[#101828]">Start from the template</p>
-            <p className="text-xs text-[#6a7282]">One student per row. Columns: {COLUMNS.join(", ")}. Sponsor is optional here; you can assign it in the next step.</p>
+            <p className="text-xs text-[#6a7282]">
+              One student per row. Columns: {COLUMNS.join(", ")}. Sponsor is optional here; you can assign it in the next step. Everyone added starts as {AWAITING_APPROVAL}.
+            </p>
           </div>
           <Btn variant="outline" className="flex items-center gap-2 px-4 py-2.5" onClick={() => void downloadTemplate()}>
             <Download className="size-4" /> Download template
@@ -292,6 +308,9 @@ export function BulkStudents({
                     <p className="text-xs text-[#99a1af]">
                       {r.cohort} · {r.type} · {r.startDate || "no start date"}
                     </p>
+                    <p className="text-xs text-[#4a5565]">
+                      Pledged {usd(r.pledged)} · Received <span className="text-[#00a63e]">{usd(r.received)}</span>
+                    </p>
                   </td>
                   <td className="px-3 py-3">
                     <select
@@ -370,8 +389,8 @@ export function BulkStudents({
             onDone(
               rows.map((r, i) => ({
                 id: `TLT-${String(nextNumber + i).padStart(3, "0")}`,
-                name: r.name, email: r.email, phone: r.phone, program: r.program, cohort: r.cohort, type: r.type,
-                status: "Pending", startDate: r.startDate, progress: 0, certifications: "0 earned", internship: "Not Started",
+                name: r.name, email: r.email, phone: r.phone, program: r.program, cohort: r.cohort, type: r.type, pledged: r.pledged, received: r.received,
+                status: AWAITING_APPROVAL, addedBy: { by: me, at: nowIso() }, startDate: r.startDate, progress: 0, certifications: "0 earned", internship: "Not Started",
                 sponsorId: r.sponsorId, mentorId: r.mentorId, sponsorHistory: [{ from: null, to: r.sponsorId, at: nowIso(), by: me }],
               })),
             );

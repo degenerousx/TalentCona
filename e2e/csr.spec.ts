@@ -139,13 +139,11 @@ test.describe("sponsored talent", () => {
     await page.getByRole("tab", { name: "Sponsored Talent" }).click();
   });
 
-  test("no money anywhere in the section", async ({ page }) => {
-    const panel = page.getByRole("tabpanel");
-    await expect(panel.getByRole("columnheader", { name: /pledged|received/i })).toHaveCount(0);
-    await expect(panel).not.toContainText("$");
-    await page.getByRole("button", { name: "View Chisom Okeke" }).click();
-    const d = page.getByRole("dialog", { name: "Chisom Okeke" });
-    await expect(d).not.toContainText(/\$|pledged|received|funding|outstanding|cost|payment/i);
+  test("the table has the design's columns, with pledged and received amounts", async ({ page }) => {
+    const headers = page.getByRole("tabpanel").getByRole("columnheader");
+    await expect(headers).toHaveText(["ID", "Student", "Program", "Sponsor", "Type", "Pledged", "Received", "Status", "Actions"]);
+    await expect(page.getByRole("row", { name: /TLT-001 Chisom Okeke .* TechBridge Foundation Full \$3,000 \$2,250 Active/ })).toBeVisible();
+    await expect(page.getByRole("row", { name: /TLT-006 John Uche .* Blessing Okafor Partial \$500 \$0 Pending/ })).toBeVisible();
   });
 
   test("add students assigned to a sponsor, including one created on the Sponsors tab", async ({ page }) => {
@@ -176,19 +174,53 @@ test.describe("sponsored talent", () => {
     await first.getByLabel("Email *").fill("ada.okafor@example.com");
     await first.getByLabel("Sponsor *").selectOption({ label: "Lagos Tech Trust (Corporate)" });
     await first.getByLabel("Start Date *").fill("2027-01-15");
+    await d.getByRole("button", { name: "Add Student" }).click();
+    await expect(d.getByRole("alert")).toHaveText("Enter the amount pledged (USD), more than 0.");
+    await first.getByLabel("Pledged (USD) *").fill("3000");
+    await first.getByLabel("Received (USD) *").fill("4000");
+    await d.getByRole("button", { name: "Add Student" }).click();
+    await expect(d.getByRole("alert")).toHaveText("Amount received can't be more than the amount pledged.");
+    await first.getByLabel("Received (USD) *").fill("1500");
     await d.getByRole("button", { name: "Add another student" }).click();
     const second = d.getByRole("group", { name: /Student 2/ });
     await second.getByLabel("Full Name *").fill("Bayo Ojo");
     await second.getByLabel("Email *").fill("chisom.o@email.com");
     await second.getByLabel("Start Date *").fill("2027-01-15");
+    await second.getByLabel("Pledged (USD) *").fill("600");
     await d.getByRole("button", { name: "Add 2 Students" }).click();
     await expect(d.getByRole("alert")).toHaveText("Student 2: chisom.o@email.com is already a sponsored student.");
     await second.getByLabel("Email *").fill("bayo.ojo@example.com");
     await second.getByLabel("Sponsor *").selectOption({ label: "TechBridge Foundation (Corporate)" });
     await d.getByRole("button", { name: "Add 2 Students" }).click();
 
-    await expect(page.getByRole("row", { name: /TLT-009 Ada Okafor .* Lagos Tech Trust/ })).toBeVisible();
-    await expect(page.getByRole("row", { name: /TLT-010 Bayo Ojo .* TechBridge Foundation/ })).toBeVisible();
+    // New students wait for a Super Admin to confirm payment.
+    const modal = page.getByRole("dialog", { name: "Payment confirmation pending" });
+    await expect(modal).toContainText("2 students were added with the status Pending Super Admin Approval");
+    await modal.getByRole("button", { name: "Got it" }).click();
+    await expect(page.getByRole("row", { name: /TLT-009 Ada Okafor .* Lagos Tech Trust Full \$3,000 \$1,500 Pending Super Admin Approval/ })).toBeVisible();
+    await expect(page.getByRole("row", { name: /TLT-010 Bayo Ojo .* TechBridge Foundation Full \$600 \$0 Pending Super Admin Approval/ })).toBeVisible();
+  });
+
+  test("a Super Admin approves a pending student once payment is confirmed", async ({ page }) => {
+    await addOne(page);
+    await expect(page.getByRole("status")).toContainText("1 student is waiting for your approval");
+    await page.getByRole("button", { name: "View Ada Okafor" }).click();
+    const d = page.getByRole("dialog", { name: "Ada Okafor" });
+    await expect(d).toContainText("Payment confirmation pending");
+
+    // Editing can't change the status: only Approve can.
+    await d.getByRole("button", { name: "Edit Information" }).click();
+    await expect(d.getByLabel("Status")).toBeDisabled();
+    await d.getByRole("button", { name: "Cancel" }).click();
+
+    const approve = d.getByRole("button", { name: "Approve" });
+    await expect(approve).toBeDisabled();
+    await d.getByLabel("I've confirmed the payment has been made").check();
+    await approve.click();
+    await expect(d).toContainText("Payment confirmed and approved by");
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("row", { name: /Ada Okafor .* Active/ })).toBeVisible();
+    await expect(page.getByRole("status")).toHaveCount(0);
   });
 
   test("edit a student, change and reassign their sponsor, with history", async ({ page }) => {
@@ -210,8 +242,36 @@ test.describe("sponsored talent", () => {
   });
 });
 
+test.describe("sponsored talent, without Super Admin rights", () => {
+  test.use({ role: "limited" });
+
+  test("an admin can add students but not approve them", async ({ page }) => {
+    await page.keyboard.press("Escape");
+    await page.getByRole("tab", { name: "Sponsored Talent" }).click();
+    await addOne(page);
+    await expect(page.getByRole("status")).toContainText("Only a Super Admin can approve them");
+    await page.getByRole("button", { name: "View Ada Okafor" }).click();
+    const d = page.getByRole("dialog", { name: "Ada Okafor" });
+    await expect(d).toContainText("Only a Super Admin can approve this record.");
+    await expect(d.getByRole("button", { name: "Approve" })).toHaveCount(0);
+  });
+});
+
+/** Adds Ada Okafor through the Add Students form and closes the confirmation. */
+async function addOne(page: import("@playwright/test").Page) {
+  await page.getByRole("button", { name: "Add Students", exact: true }).click();
+  const d = page.getByRole("dialog", { name: "Add Students" });
+  await d.getByLabel("Full Name *").fill("Ada Okafor");
+  await d.getByLabel("Email *").fill("ada.okafor@example.com");
+  await d.getByLabel("Sponsor *").selectOption({ label: "TechBridge Foundation (Corporate)" });
+  await d.getByLabel("Start Date *").fill("2027-01-15");
+  await d.getByLabel("Pledged (USD) *").fill("3000");
+  await d.getByRole("button", { name: "Add Student" }).click();
+  await page.getByRole("dialog", { name: "Payment confirmation pending" }).getByRole("button", { name: "Got it" }).click();
+}
+
 test.describe("add students in bulk", () => {
-  const HEAD = ["Full Name *", "Email *", "Phone", "Program *", "Cohort *", "Sponsorship Type", "Start Date *", "Sponsor"];
+  const HEAD = ["Full Name *", "Email *", "Phone", "Program *", "Cohort *", "Sponsorship Type", "Pledged (USD) *", "Received (USD)", "Start Date *", "Sponsor"];
   const xlsx = async (rows: (string | null)[][]) => {
     const { default: write } = await import("write-excel-file/node");
     return { name: "students.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: await write([HEAD, ...rows]).toBuffer() };
@@ -237,15 +297,16 @@ test.describe("add students in bulk", () => {
     const d = page.getByRole("dialog", { name: "Add Students in Bulk" });
     await d.getByLabel("Upload Excel file").setInputFiles(
       await xlsx([
-        ["Ada Okafor", "ada.okafor@example.com", "+234 803 555 0101", "Software Engineering", "Cohort 5", "Full", "2027-01-15", "TechBridge Foundation"],
-        ["Bayo Ojo", "bayo.ojo@example.com", null, "data analytics", "Cohort 5", "Partial", "15/01/2027", null],
-        ["Bad Row", "chisom.o@email.com", null, "Underwater Basket Weaving", "Cohort 5", null, "2027-01-15", null],
+        ["Ada Okafor", "ada.okafor@example.com", "+234 803 555 0101", "Software Engineering", "Cohort 5", "Full", "3,000", "1500", "2027-01-15", "TechBridge Foundation"],
+        ["Bayo Ojo", "bayo.ojo@example.com", null, "data analytics", "Cohort 5", "Partial", "600", null, "15/01/2027", null],
+        ["Bad Row", "chisom.o@email.com", null, "Underwater Basket Weaving", "Cohort 5", null, "lots", null, "2027-01-15", null],
       ]),
     );
     await expect(d.getByText("students.xlsx")).toBeVisible();
     // Problems in the file are listed on the row.
     await expect(d.getByText("chisom.o@email.com is already a sponsored student or appears twice")).toBeVisible();
     await expect(d.getByText("“Underwater Basket Weaving” isn't a TalentCona program")).toBeVisible();
+    await expect(d.getByText("Pledged “lots” isn't an amount")).toBeVisible();
     await d.getByRole("button", { name: "Remove Bad Row" }).click();
 
     // Ada's sponsor came from the sheet; Bayo needs one; both need a mentor.
@@ -259,7 +320,13 @@ test.describe("add students in bulk", () => {
     await d.getByLabel("Sponsor for Bayo Ojo").selectOption({ label: "Ade Williams" });
     await d.getByRole("button", { name: "Add 2 Students" }).click();
 
-    await expect(page.getByRole("row", { name: /TLT-009 Ada Okafor .* TechBridge Foundation Usman Soliu/ })).toBeVisible();
-    await expect(page.getByRole("row", { name: /TLT-010 Bayo Ojo .* Data Analytics Ade Williams Bola Tito/ })).toBeVisible();
+    const modal = page.getByRole("dialog", { name: "Payment confirmation pending" });
+    await expect(modal).toContainText("2 students were added");
+    await modal.getByRole("button", { name: "Got it" }).click();
+    await expect(page.getByRole("row", { name: /TLT-009 Ada Okafor .* TechBridge Foundation Full \$3,000 \$1,500 Pending Super Admin Approval/ })).toBeVisible();
+    await expect(page.getByRole("row", { name: /TLT-010 Bayo Ojo .* Data Analytics Ade Williams Partial \$600 \$0 Pending Super Admin Approval/ })).toBeVisible();
+    // The mentor chosen here shows on the student's details.
+    await page.getByRole("button", { name: "View Bayo Ojo" }).click();
+    await expect(page.getByRole("dialog", { name: "Bayo Ojo" })).toContainText("Bola Tito");
   });
 });

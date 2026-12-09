@@ -148,7 +148,11 @@ export const SPONSORS: Sponsor[] = [
 
 // ---- Sponsored talent ------------------------------------------------------------------
 
-export type TalentStatus = "Active" | "Completed" | "Pending";
+/** New students start as "Pending Super Admin Approval" until a Super Admin confirms payment. */
+export const AWAITING_APPROVAL = "Pending Super Admin Approval";
+export type TalentStatus = "Active" | "Completed" | "Pending" | typeof AWAITING_APPROVAL;
+/** Statuses an admin can pick by hand (approval is a separate Super Admin action). */
+export const SETTABLE_STATUSES = ["Pending", "Active", "Completed"] as const;
 /** A sponsored student. Linked to a sponsor by id, so renaming a sponsor keeps the link. */
 export type SponsoredTalent = {
   id: string;
@@ -158,7 +162,15 @@ export type SponsoredTalent = {
   program: string;
   sponsorId: string;
   type: SponsorshipType;
+  /** Amount the sponsor pledged for this student, in USD. */
+  pledged: number;
+  /** Amount received so far, in USD. */
+  received: number;
   status: TalentStatus;
+  /** Who added the student and when (shown while approval is pending). */
+  addedBy?: { by: string; at: string };
+  /** The Super Admin who confirmed payment and approved the record. */
+  approval?: { by: string; at: string };
   cohort: string;
   startDate: string;
   progress: number;
@@ -186,14 +198,14 @@ export const MENTORS: Mentor[] = [
 ];
 
 export const TALENTS: SponsoredTalent[] = [
-  { id: "TLT-001", name: "Chisom Okeke", email: "chisom.o@email.com", phone: "+234 803 111 2201", program: "Software Engineering", sponsorId: "SPO-001", type: "Full", status: "Active", cohort: "Cohort 4", startDate: "2026-01-20", progress: 72, certifications: "0 earned", internship: "Not Started", mentorId: "MEN-01", sponsorHistory: [{ from: null, to: "SPO-001", at: "2026-01-20T09:00:00", by: "Kemi Okon" }] },
-  { id: "TLT-002", name: "Bola Adeyemi", email: "bola.a@email.com", phone: "+234 803 111 2202", program: "Data Analytics", sponsorId: "SPO-001", type: "Full", status: "Completed", cohort: "Cohort 3", startDate: "2025-10-06", progress: 100, certifications: "1 earned", internship: "Placed", mentorId: "MEN-03", sponsorHistory: [{ from: null, to: "SPO-001", at: "2025-10-06T09:00:00", by: "Kemi Okon" }] },
-  { id: "TLT-003", name: "Emeka Nwosu", email: "emeka.n@email.com", phone: "+234 803 111 2203", program: "Software Engineering", sponsorId: "SPO-002", type: "Partial", status: "Active", cohort: "Cohort 4", startDate: "2026-03-05", progress: 48, certifications: "0 earned", internship: "Not Started", mentorId: "MEN-01", sponsorHistory: [{ from: null, to: "SPO-002", at: "2026-03-05T09:00:00", by: "Kemi Okon" }] },
-  { id: "TLT-004", name: "Ngozi Eze", email: "ngozi.e@email.com", phone: "+234 803 111 2204", program: "Data Analytics", sponsorId: "SPO-002", type: "Partial", status: "Active", cohort: "Cohort 4", startDate: "2026-03-05", progress: 55, certifications: "0 earned", internship: "Not Started", mentorId: "MEN-03", sponsorHistory: [{ from: null, to: "SPO-002", at: "2026-03-05T09:00:00", by: "Kemi Okon" }] },
-  { id: "TLT-005", name: "Amara Diallo", email: "amara.d@email.com", phone: "+234 803 111 2205", program: "Software Engineering", sponsorId: "SPO-003", type: "Full", status: "Completed", cohort: "Cohort 2", startDate: "2025-09-05", progress: 100, certifications: "1 earned", internship: "Placed", mentorId: "MEN-01", sponsorHistory: [{ from: null, to: "SPO-003", at: "2025-09-05T09:00:00", by: "Kemi Okon" }] },
-  { id: "TLT-006", name: "John Uche", email: "john.u@email.com", phone: "+234 803 111 2206", program: "Software Engineering", sponsorId: "SPO-004", type: "Partial", status: "Pending", cohort: "Cohort 5", startDate: "2026-09-15", progress: 0, certifications: "0 earned", internship: "Not Started", sponsorHistory: [{ from: null, to: "SPO-004", at: "2026-09-15T09:00:00", by: "Kemi Okon" }] },
-  { id: "TLT-007", name: "Kemi Okonkwo", email: "kemi.o@email.com", phone: "+234 803 111 2207", program: "Product Design", sponsorId: "SPO-001", type: "Full", status: "Active", cohort: "Cohort 4", startDate: "2026-01-20", progress: 64, certifications: "0 earned", internship: "Not Started", mentorId: "MEN-02", sponsorHistory: [{ from: null, to: "SPO-001", at: "2026-01-20T09:00:00", by: "Kemi Okon" }] },
-  { id: "TLT-008", name: "Tola Hassan", email: "tola.h@email.com", phone: "+234 803 111 2208", program: "Product Management", sponsorId: "SPO-001", type: "Full", status: "Completed", cohort: "Cohort 3", startDate: "2025-10-06", progress: 100, certifications: "1 earned", internship: "Applied", mentorId: "MEN-04", sponsorHistory: [{ from: null, to: "SPO-001", at: "2025-10-06T09:00:00", by: "Kemi Okon" }] },
+  { id: "TLT-001", name: "Chisom Okeke", email: "chisom.o@email.com", phone: "+234 803 111 2201", program: "Software Engineering", sponsorId: "SPO-001", type: "Full", pledged: 3000, received: 2250, status: "Active", cohort: "Cohort 4", startDate: "2026-01-20", progress: 72, certifications: "0 earned", internship: "Not Started", mentorId: "MEN-01", sponsorHistory: [{ from: null, to: "SPO-001", at: "2026-01-20T09:00:00", by: "Kemi Okon" }] },
+  { id: "TLT-002", name: "Bola Adeyemi", email: "bola.a@email.com", phone: "+234 803 111 2202", program: "Data Analytics", sponsorId: "SPO-001", type: "Full", pledged: 2800, received: 2800, status: "Completed", cohort: "Cohort 3", startDate: "2025-10-06", progress: 100, certifications: "1 earned", internship: "Placed", mentorId: "MEN-03", sponsorHistory: [{ from: null, to: "SPO-001", at: "2025-10-06T09:00:00", by: "Kemi Okon" }] },
+  { id: "TLT-003", name: "Emeka Nwosu", email: "emeka.n@email.com", phone: "+234 803 111 2203", program: "Software Engineering", sponsorId: "SPO-002", type: "Partial", pledged: 600, received: 300, status: "Active", cohort: "Cohort 4", startDate: "2026-03-05", progress: 48, certifications: "0 earned", internship: "Not Started", mentorId: "MEN-01", sponsorHistory: [{ from: null, to: "SPO-002", at: "2026-03-05T09:00:00", by: "Kemi Okon" }] },
+  { id: "TLT-004", name: "Ngozi Eze", email: "ngozi.e@email.com", phone: "+234 803 111 2204", program: "Data Analytics", sponsorId: "SPO-002", type: "Partial", pledged: 600, received: 600, status: "Active", cohort: "Cohort 4", startDate: "2026-03-05", progress: 55, certifications: "0 earned", internship: "Not Started", mentorId: "MEN-03", sponsorHistory: [{ from: null, to: "SPO-002", at: "2026-03-05T09:00:00", by: "Kemi Okon" }] },
+  { id: "TLT-005", name: "Amara Diallo", email: "amara.d@email.com", phone: "+234 803 111 2205", program: "Software Engineering", sponsorId: "SPO-003", type: "Full", pledged: 3000, received: 3000, status: "Completed", cohort: "Cohort 2", startDate: "2025-09-05", progress: 100, certifications: "1 earned", internship: "Placed", mentorId: "MEN-01", sponsorHistory: [{ from: null, to: "SPO-003", at: "2025-09-05T09:00:00", by: "Kemi Okon" }] },
+  { id: "TLT-006", name: "John Uche", email: "john.u@email.com", phone: "+234 803 111 2206", program: "Software Engineering", sponsorId: "SPO-004", type: "Partial", pledged: 500, received: 0, status: "Pending", cohort: "Cohort 5", startDate: "2026-09-15", progress: 0, certifications: "0 earned", internship: "Not Started", sponsorHistory: [{ from: null, to: "SPO-004", at: "2026-09-15T09:00:00", by: "Kemi Okon" }] },
+  { id: "TLT-007", name: "Kemi Okonkwo", email: "kemi.o@email.com", phone: "+234 803 111 2207", program: "Product Design", sponsorId: "SPO-001", type: "Full", pledged: 2500, received: 1875, status: "Active", cohort: "Cohort 4", startDate: "2026-01-20", progress: 64, certifications: "0 earned", internship: "Not Started", mentorId: "MEN-02", sponsorHistory: [{ from: null, to: "SPO-001", at: "2026-01-20T09:00:00", by: "Kemi Okon" }] },
+  { id: "TLT-008", name: "Tola Hassan", email: "tola.h@email.com", phone: "+234 803 111 2208", program: "Product Management", sponsorId: "SPO-001", type: "Full", pledged: 2600, received: 2600, status: "Completed", cohort: "Cohort 3", startDate: "2025-10-06", progress: 100, certifications: "1 earned", internship: "Applied", mentorId: "MEN-04", sponsorHistory: [{ from: null, to: "SPO-001", at: "2025-10-06T09:00:00", by: "Kemi Okon" }] },
 ];
 
 // ---- Sponsorship requests (website submissions) ----------------------------------------

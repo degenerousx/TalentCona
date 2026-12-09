@@ -1,25 +1,27 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { ArrowRightLeft, Building2, Eye, FileSpreadsheet, Pencil, Plus, UserPlus } from "lucide-react";
+import { ArrowRightLeft, Building2, Clock, Eye, FileSpreadsheet, Pencil, Plus, ShieldCheck, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/cn";
 import { useCurrentAdmin } from "@/lib/currentAdmin";
-import { COHORTS, MENTORS, PROGRAMS, type Sponsor, type SponsoredTalent, type SponsorshipType, type TalentStatus } from "./data";
-import { Badge, Bar, Btn, Empty, Field, InfoTile, Input, Panel, Select, Toolbar, card } from "./ui";
+import { useSession } from "@/lib/session";
+import { AWAITING_APPROVAL, COHORTS, MENTORS, PROGRAMS, SETTABLE_STATUSES, usd, type Sponsor, type SponsoredTalent, type SponsorshipType, type TalentStatus } from "./data";
+import { Badge, Bar, Btn, Empty, Field, InfoTile, Input, Modal, Panel, Select, Toolbar, card } from "./ui";
 import { nowIso, when } from "./AdminUpdates";
 import { BulkStudents } from "./BulkStudents";
 
 const mentorName = (id?: string) => MENTORS.find((m) => m.id === id)?.name ?? "Not assigned";
 
 /**
- * Sponsored Talent: students assigned to a sponsor. Admins add students, pick
- * their sponsor from the Sponsors list, edit them and reassign them to another
- * sponsor. No money is shown here (that lives under Sponsors and Payments).
+ * Sponsored Talent: students assigned to a sponsor, with what was pledged and
+ * received for each. Admins add students (one by one or in bulk), edit them
+ * and reassign their sponsor. Every new student starts as "Pending Super Admin
+ * Approval"; only a Super Admin can approve it, once payment is confirmed.
  * Mock only: local state, no API calls.
  */
 
-const STATUS = ["All", "Active", "Completed", "Pending"] as const;
+const STATUS = ["All", "Active", "Completed", "Pending", AWAITING_APPROVAL] as const;
 const TYPE = ["All", "Full", "Partial"] as const;
 const th = "bg-[#f9fafb]/60 px-4 py-3 text-left text-xs leading-4 font-semibold tracking-[0.6px] text-[#6a7282] uppercase";
 const td = "px-4 py-3";
@@ -37,6 +39,9 @@ export function SponsoredTalentTab({ talents, setTalents, sponsors }: Props) {
   const [openId, setOpenId] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [bulk, setBulk] = useState(false);
+  /** Students just added: shown in the "payment confirmation pending" modal. */
+  const [justAdded, setJustAdded] = useState<SponsoredTalent[] | null>(null);
+  const isSuper = useSession()?.admin?.isSuperAdmin ?? false;
   const admin = useCurrentAdmin();
   const me = admin.name ?? admin.email ?? "You";
   const sponsorName = (id: string) => sponsors.find((s) => s.id === id)?.name ?? "Unknown sponsor";
@@ -55,6 +60,11 @@ export function SponsoredTalentTab({ talents, setTalents, sponsors }: Props) {
 
   const takenEmails = (exceptId?: string) => talents.filter((t) => t.id !== exceptId).map((t) => t.email.toLowerCase());
   const update = (id: string, patch: (t: SponsoredTalent) => SponsoredTalent) => setTalents((ts) => ts.map((t) => (t.id === id ? patch(t) : t)));
+  const awaiting = talents.filter((t) => t.status === AWAITING_APPROVAL).length;
+  const added = (list: SponsoredTalent[]) => {
+    setTalents((ts) => [...list, ...ts]);
+    setJustAdded(list);
+  };
   const withSponsor = (t: SponsoredTalent, sponsorId: string) =>
     sponsorId === t.sponsorId ? t : { ...t, sponsorId, sponsorHistory: [...t.sponsorHistory, { from: t.sponsorId, to: sponsorId, at: nowIso(), by: me }] };
 
@@ -68,6 +78,21 @@ export function SponsoredTalentTab({ talents, setTalents, sponsors }: Props) {
           { label: "Filter by sponsorship type", options: TYPE, value: type, onChange: setType },
         ]}
       />
+      {awaiting > 0 && (
+        <div role="status" className="flex flex-col gap-3 rounded-[12px] border border-[#fccee8] bg-[#fdf2f8] p-4 sm:flex-row sm:items-center">
+          <ShieldCheck className="size-5 shrink-0 text-[#c6005c]" />
+          <p className="flex-1 text-sm text-[#a2004c]">
+            {isSuper
+              ? `${awaiting} ${awaiting === 1 ? "student is" : "students are"} waiting for your approval. Confirm the payment has been made, then approve each record.`
+              : `${awaiting} ${awaiting === 1 ? "student is" : "students are"} pending Super Admin approval. Only a Super Admin can approve them once payment is confirmed.`}
+          </p>
+          {status !== AWAITING_APPROVAL && (
+            <button type="button" onClick={() => setStatus(AWAITING_APPROVAL)} className="text-sm font-semibold text-[#c6005c] hover:underline">
+              {isSuper ? "Review pending" : "Show pending"}
+            </button>
+          )}
+        </div>
+      )}
       <div className="flex flex-wrap justify-end gap-3">
         <Btn variant="outline" className="flex items-center gap-2 px-4 py-2.5" onClick={() => setBulk(true)}>
           <FileSpreadsheet className="size-4" /> Add Students in Bulk
@@ -83,7 +108,7 @@ export function SponsoredTalentTab({ talents, setTalents, sponsors }: Props) {
           <table className="w-full min-w-[1000px] text-sm">
             <thead className="border-b border-[#f3f4f6]">
               <tr>
-                {["ID", "Student", "Program", "Sponsor", "Mentor", "Type", "Cohort", "Status"].map((h) => (
+                {["ID", "Student", "Program", "Sponsor", "Type", "Pledged", "Received", "Status"].map((h) => (
                   <th key={h} className={th}>
                     {h}
                   </th>
@@ -96,18 +121,18 @@ export function SponsoredTalentTab({ talents, setTalents, sponsors }: Props) {
             <tbody>
               {rows.map((t) => (
                 <tr key={t.id} className="border-b border-[#f9fafb] last:border-0">
-                  <td className={cn(td, "font-mono text-xs text-[#6a7282]")}>{t.id}</td>
+                  <td className={cn(td, "font-mono text-xs whitespace-nowrap text-[#6a7282]")}>{t.id}</td>
                   <td className={td}>
                     <p className="font-medium tracking-[-0.15px] text-[#101828]">{t.name}</p>
                     <p className="text-xs leading-4 text-[#99a1af]">{t.email}</p>
                   </td>
                   <td className={cn(td, "text-[#364153]")}>{t.program}</td>
                   <td className={cn(td, "text-[#4a5565]")}>{sponsorName(t.sponsorId)}</td>
-                  <td className={cn(td, t.mentorId ? "text-[#4a5565]" : "text-[#99a1af]")}>{mentorName(t.mentorId)}</td>
                   <td className={td}>
                     <Badge>{t.type}</Badge>
                   </td>
-                  <td className={cn(td, "text-[#4a5565]")}>{t.cohort}</td>
+                  <td className={cn(td, "font-medium text-[#101828]")}>{usd(t.pledged)}</td>
+                  <td className={cn(td, "font-medium text-[#00a63e]")}>{usd(t.received)}</td>
                   <td className={td}>
                     <Badge>{t.status}</Badge>
                   </td>
@@ -141,10 +166,9 @@ export function SponsoredTalentTab({ talents, setTalents, sponsors }: Props) {
             nextNumber={Math.max(0, ...talents.map((t) => Number(t.id.slice(4)) || 0)) + 1}
             me={me}
             onCancel={() => setAdding(false)}
-            onSave={(added) => {
-              setTalents((ts) => [...added, ...ts]);
+            onSave={(list) => {
               setAdding(false);
-              toast.success(`${added.length} ${added.length === 1 ? "student" : "students"} added (design preview: nothing is stored)`);
+              added(list);
             }}
           />
         </Panel>
@@ -169,10 +193,9 @@ export function SponsoredTalentTab({ talents, setTalents, sponsors }: Props) {
             nextNumber={Math.max(0, ...talents.map((t) => Number(t.id.slice(4)) || 0)) + 1}
             me={me}
             onCancel={() => setBulk(false)}
-            onDone={(added) => {
-              setTalents((ts) => [...added, ...ts]);
+            onDone={(list) => {
               setBulk(false);
-              toast.success(`${added.length} ${added.length === 1 ? "student" : "students"} added from the file (design preview: nothing is stored)`);
+              added(list);
             }}
           />
         </Panel>
@@ -183,11 +206,16 @@ export function SponsoredTalentTab({ talents, setTalents, sponsors }: Props) {
           t={open}
           sponsors={sponsors}
           sponsorName={sponsorName}
+          isSuper={isSuper}
           takenEmails={takenEmails(open.id)}
           onClose={() => setOpenId(null)}
           onSave={(d) => {
             update(open.id, (t) => withSponsor({ ...t, ...d, sponsorId: t.sponsorId }, d.sponsorId));
             toast.success("Saved (design preview: nothing is stored)");
+          }}
+          onApprove={() => {
+            update(open.id, (t) => ({ ...t, status: "Active", approval: { by: me, at: nowIso() } }));
+            toast.success(`${open.name} approved and now Active`);
           }}
           onReassign={(sponsorId) => {
             update(open.id, (t) => withSponsor(t, sponsorId));
@@ -195,17 +223,56 @@ export function SponsoredTalentTab({ talents, setTalents, sponsors }: Props) {
           }}
         />
       )}
+
+      {justAdded && <PaymentPendingModal students={justAdded} onClose={() => setJustAdded(null)} />}
     </div>
+  );
+}
+
+/** Shown after every add (single or bulk): the new records wait for a Super Admin. */
+function PaymentPendingModal({ students, onClose }: { students: SponsoredTalent[]; onClose: () => void }) {
+  const n = students.length;
+  return (
+    <Modal open onClose={onClose} title="Payment confirmation pending" divided footer={<Btn onClick={onClose}>Got it</Btn>}>
+      <div className="flex flex-col gap-4">
+        <p className="flex items-start gap-3 rounded-[12px] border border-[#fccee8] bg-[#fdf2f8] p-4 text-sm text-[#a2004c]">
+          <Clock className="mt-0.5 size-5 shrink-0" />
+          <span>
+            {n} {n === 1 ? "student was" : "students were"} added with the status <strong>{AWAITING_APPROVAL}</strong>. {n === 1 ? "It stays" : "They stay"} pending until a Super
+            Admin confirms the payment has been made and approves {n === 1 ? "it" : "them"}.
+          </span>
+        </p>
+        <ul className="flex max-h-60 flex-col divide-y divide-[#f3f4f6] overflow-y-auto rounded-[12px] border border-[#e5e7eb]">
+          {students.map((t) => (
+            <li key={t.id} className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm">
+              <span>
+                <span className="font-mono text-xs text-[#6a7282]">{t.id}</span> <span className="font-medium text-[#101828]">{t.name}</span>
+              </span>
+              <span className="text-xs text-[#4a5565]">
+                Pledged {usd(t.pledged)} · Received {usd(t.received)}
+              </span>
+            </li>
+          ))}
+        </ul>
+        <p className="text-xs text-[#6a7282]">Design preview: nothing is stored or sent.</p>
+      </div>
+    </Modal>
   );
 }
 
 // ---- Student form ---------------------------------------------------------------
 
-type StudentDraft = Pick<SponsoredTalent, "name" | "email" | "phone" | "program" | "sponsorId" | "mentorId" | "type" | "status" | "cohort" | "startDate">;
+/** Form state: like a student, but amounts are text while typing. */
+type StudentDraft = Pick<SponsoredTalent, "name" | "email" | "phone" | "program" | "sponsorId" | "mentorId" | "type" | "status" | "cohort" | "startDate"> & {
+  pledged: string;
+  received: string;
+};
 
 const blank = (sponsorId: string): StudentDraft => ({
-  name: "", email: "", phone: "", program: PROGRAMS[2], sponsorId, type: "Full", status: "Pending", cohort: COHORTS[3], startDate: "",
+  name: "", email: "", phone: "", program: PROGRAMS[2], sponsorId, type: "Full", status: AWAITING_APPROVAL, cohort: COHORTS[3], startDate: "", pledged: "", received: "0",
 });
+const toDraft = (t: SponsoredTalent): StudentDraft => ({ ...t, pledged: String(t.pledged), received: String(t.received) });
+const amount = (v: string) => (/^\d+(\.\d{1,2})?$/.test(v.replace(/,/g, "").trim()) ? Number(v.replace(/,/g, "")) : NaN);
 
 function check(d: StudentDraft, taken: string[]) {
   if (!d.name.trim()) return "Full name is required.";
@@ -213,10 +280,21 @@ function check(d: StudentDraft, taken: string[]) {
   if (taken.includes(d.email.trim().toLowerCase())) return `${d.email.trim()} is already a sponsored student.`;
   if (!d.sponsorId) return "Choose a sponsor.";
   if (!d.startDate) return "Start date is required.";
+  const pledged = amount(d.pledged);
+  const received = amount(d.received || "0");
+  if (!(pledged > 0)) return "Enter the amount pledged (USD), more than 0.";
+  if (Number.isNaN(received)) return "Enter the amount received (USD), or 0.";
+  if (received > pledged) return "Amount received can't be more than the amount pledged.";
   return null;
 }
 
-function StudentFields({ d, set, sponsors }: { d: StudentDraft; set: (p: Partial<StudentDraft>) => void; sponsors: Sponsor[] }) {
+/** A checked draft as student fields. */
+const fromDraft = (d: StudentDraft) => ({
+  ...d, name: d.name.trim(), email: d.email.trim(), phone: d.phone.trim(), pledged: amount(d.pledged), received: amount(d.received || "0"),
+});
+
+/** `adding`: new students always start pending approval, so there's no status to pick. */
+function StudentFields({ d, set, sponsors, adding }: { d: StudentDraft; set: (p: Partial<StudentDraft>) => void; sponsors: Sponsor[]; adding?: boolean }) {
   return (
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
       <Field label="Full Name *">
@@ -256,9 +334,31 @@ function StudentFields({ d, set, sponsors }: { d: StudentDraft; set: (p: Partial
       <Field label="Sponsorship Type *">
         <Select value={d.type} onChange={(e) => set({ type: e.target.value as SponsorshipType })} options={["Full", "Partial"]} />
       </Field>
-      <Field label="Status *">
-        <Select value={d.status} onChange={(e) => set({ status: e.target.value as TalentStatus })} options={["Pending", "Active", "Completed"]} />
+      <Field label="Pledged (USD) *">
+        <Input inputMode="decimal" value={d.pledged} onChange={(e) => set({ pledged: e.target.value })} placeholder="e.g. 3000" />
       </Field>
+      <Field label="Received (USD) *">
+        <Input inputMode="decimal" value={d.received} onChange={(e) => set({ received: e.target.value })} placeholder="0" />
+      </Field>
+      {adding ? (
+        <div className="flex flex-col gap-1.5">
+          <span className="text-sm leading-5 font-medium text-[#364153]">Status</span>
+          <p className="flex min-h-[42px] items-center">
+            <Badge>{AWAITING_APPROVAL}</Badge>
+          </p>
+        </div>
+      ) : d.status === AWAITING_APPROVAL ? (
+        <Field label="Status">
+          <Select value={d.status} disabled options={[AWAITING_APPROVAL]} aria-describedby="status-locked" />
+          <span id="status-locked" className="text-xs text-[#6a7282]">
+            Only a Super Admin can change this, by approving the record.
+          </span>
+        </Field>
+      ) : (
+        <Field label="Status *">
+          <Select value={d.status} onChange={(e) => set({ status: e.target.value as TalentStatus })} options={[...SETTABLE_STATUSES]} />
+        </Field>
+      )}
       <Field label="Start Date *">
         <Input type="date" value={d.startDate} onChange={(e) => set({ startDate: e.target.value })} />
       </Field>
@@ -325,10 +425,9 @@ function AddStudents({
         setError(null);
         onSave(
           rows.map((r, i) => ({
-            ...r,
-            name: r.name.trim(),
-            email: r.email.trim(),
-            phone: r.phone.trim(),
+            ...fromDraft(r),
+            status: AWAITING_APPROVAL,
+            addedBy: { by: me, at: nowIso() },
             id: `TLT-${String(nextNumber + i).padStart(3, "0")}`,
             progress: 0,
             certifications: "0 earned",
@@ -338,7 +437,9 @@ function AddStudents({
         );
       }}
     >
-      <p className="text-xs text-[#6a7282]">Fields marked * are required. Choose the sponsor each student is assigned to.</p>
+      <p className="text-xs text-[#6a7282]">
+        Fields marked * are required. New students start as <strong className="font-medium">{AWAITING_APPROVAL}</strong> until a Super Admin confirms payment.
+      </p>
       {rows.map((r, i) => (
         <fieldset key={i} className="rounded-[12px] border border-[#e5e7eb] p-4">
           <legend className="flex items-center gap-3 px-1 text-sm font-semibold text-[#101828]">
@@ -349,7 +450,7 @@ function AddStudents({
               </button>
             )}
           </legend>
-          <StudentFields d={r} set={(p) => setRow(i, p)} sponsors={sponsors} />
+          <StudentFields d={r} set={(p) => setRow(i, p)} sponsors={sponsors} adding />
         </fieldset>
       ))}
       <button
@@ -380,21 +481,26 @@ function TalentPanel({
   t,
   sponsors,
   sponsorName,
+  isSuper,
   takenEmails,
   onClose,
   onSave,
+  onApprove,
   onReassign,
 }: {
   t: SponsoredTalent;
   sponsors: Sponsor[];
   sponsorName: (id: string) => string;
+  isSuper: boolean;
   takenEmails: string[];
   onClose: () => void;
-  onSave: (d: StudentDraft) => void;
+  onSave: (d: ReturnType<typeof fromDraft>) => void;
+  onApprove: () => void;
   onReassign: (sponsorId: string) => void;
 }) {
   const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState<StudentDraft>(t);
+  const [draft, setDraft] = useState<StudentDraft>(toDraft(t));
+  const [paid, setPaid] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [reassignTo, setReassignTo] = useState(t.sponsorId);
 
@@ -409,7 +515,8 @@ function TalentPanel({
             const err = check(draft, takenEmails);
             setError(err);
             if (err) return;
-            onSave({ ...draft, name: draft.name.trim(), email: draft.email.trim(), phone: draft.phone.trim() });
+            // The status of a record awaiting approval only changes through Approve.
+            onSave({ ...fromDraft(draft), status: t.status === AWAITING_APPROVAL ? AWAITING_APPROVAL : draft.status });
             setEditing(false);
           }}
         >
@@ -424,7 +531,7 @@ function TalentPanel({
             <Btn
               variant="outline"
               onClick={() => {
-                setDraft(t);
+                setDraft(toDraft(t));
                 setError(null);
                 setEditing(false);
               }}
@@ -436,12 +543,42 @@ function TalentPanel({
         </form>
       ) : (
         <div className="flex flex-col gap-6">
+          {t.status === AWAITING_APPROVAL ? (
+            <section aria-labelledby="approval-heading" className="rounded-[12px] border border-[#fccee8] bg-[#fdf2f8] p-4">
+              <h3 id="approval-heading" className="flex items-center gap-2 text-sm font-semibold text-[#a2004c]">
+                <Clock className="size-4" /> Payment confirmation pending
+              </h3>
+              <p className="mt-1 text-sm text-[#a2004c]">
+                {t.addedBy ? `Added by ${t.addedBy.by} on ${when(t.addedBy.at)}. ` : ""}
+                This record needs Super Admin approval once the payment has been confirmed.
+              </p>
+              {isSuper ? (
+                <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <label className="flex items-center gap-2 text-sm text-[#364153]">
+                    <input type="checkbox" checked={paid} onChange={(e) => setPaid(e.target.checked)} className="size-4 accent-[#722fff]" />
+                    I&apos;ve confirmed the payment has been made
+                  </label>
+                  <Btn className="flex items-center justify-center gap-2 px-4 py-2.5" disabled={!paid} onClick={onApprove}>
+                    <ShieldCheck className="size-4" /> Approve
+                  </Btn>
+                </div>
+              ) : (
+                <p className="mt-3 text-xs font-medium text-[#a2004c]">Only a Super Admin can approve this record.</p>
+              )}
+            </section>
+          ) : (
+            t.approval && (
+              <p className="flex items-center gap-2 rounded-[12px] border border-[#b9f8cf] bg-[#f0fdf4] px-4 py-3 text-sm text-[#008236]">
+                <ShieldCheck className="size-4 shrink-0" /> Payment confirmed and approved by {t.approval.by} on {when(t.approval.at)}
+              </p>
+            )
+          )}
           <div className="flex items-center justify-between gap-3">
             <h3 className="text-sm font-semibold text-[#101828]">Student Details</h3>
             <button
               type="button"
               onClick={() => {
-                setDraft(t);
+                setDraft(toDraft(t));
                 setEditing(true);
               }}
               className="flex items-center gap-1.5 rounded-[8px] border border-[#e5e7eb] px-3 py-1.5 text-xs font-medium text-[#4a5565] hover:border-primary hover:text-primary"
@@ -456,6 +593,10 @@ function TalentPanel({
             <InfoTile label="Cohort">{t.cohort}</InfoTile>
             <InfoTile label="Mentor">{mentorName(t.mentorId)}</InfoTile>
             <InfoTile label="Sponsorship Type">{t.type}</InfoTile>
+            <InfoTile label="Pledged">{usd(t.pledged)}</InfoTile>
+            <InfoTile label="Received">
+              <span className="text-[#00a63e]">{usd(t.received)}</span>
+            </InfoTile>
             <InfoTile label="Start Date">{t.startDate}</InfoTile>
             <InfoTile label="Certifications">{t.certifications}</InfoTile>
             <InfoTile label="Internship">{t.internship}</InfoTile>
