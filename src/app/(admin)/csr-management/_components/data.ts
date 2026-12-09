@@ -148,18 +148,24 @@ export const SPONSORS: Sponsor[] = [
 
 // ---- Sponsored talent ------------------------------------------------------------------
 
-/** New students start as "Pending Super Admin Approval" until a Super Admin confirms payment. */
-export const AWAITING_APPROVAL = "Pending Super Admin Approval";
-/** A Pending student an admin has activated; a Super Admin must approve before they become Active. */
-export const ACTIVATION_PENDING = "Activated – Pending Super Admin Approval";
-export type TalentStatus = "Active" | "Completed" | "Pending" | typeof AWAITING_APPROVAL | typeof ACTIVATION_PENDING;
-/** Statuses only a Super Admin's Approve can move a student out of. */
-export const needsApproval = (s: TalentStatus) => s === AWAITING_APPROVAL || s === ACTIVATION_PENDING;
 /**
- * The Status dropdown. Any admin can move a student into "Pending Super Admin
- * Approval"; only a Super Admin's Approve moves them out of it.
+ * The student status workflow, in order. Each status is set by an action, never picked by hand:
+ * 1. In Progress: the record is added and being processed.
+ * 2. Pending Super Admin Approval: an admin activated the record; it waits for a Super Admin.
+ * 3. Activated: a Super Admin confirmed payment and approved; an invitation goes to the student's email.
+ * 4. Onboarded: the student confirmed the invitation through the link in that email.
+ * 5. Completed: the student finished their programme.
  */
-export const STATUS_OPTIONS = [AWAITING_APPROVAL, "Pending", "Active", "Completed"] as const;
+export const TALENT_STATUSES = ["In Progress", "Pending Super Admin Approval", "Activated", "Onboarded", "Completed"] as const;
+export type TalentStatus = (typeof TALENT_STATUSES)[number];
+export const IN_PROGRESS = "In Progress";
+export const AWAITING_APPROVAL = "Pending Super Admin Approval";
+/** Only a Super Admin's Approve (or Send back) moves a student out of this status. */
+export const needsApproval = (s: TalentStatus) => s === AWAITING_APPROVAL;
+/** Students still on their programme (approved, not yet completed). */
+export const isOngoing = (s: TalentStatus) => s === "Activated" || s === "Onboarded";
+/** Who did something, and when. */
+export type Stamp = { by: string; at: string };
 /** A sponsored student. Linked to a sponsor by id, so renaming a sponsor keeps the link. */
 export type SponsoredTalent = {
   id: string;
@@ -174,12 +180,20 @@ export type SponsoredTalent = {
   /** Amount received so far, in USD. */
   received: number;
   status: TalentStatus;
-  /** Who added the student and when (shown while approval is pending). */
-  addedBy?: { by: string; at: string };
-  /** The admin who clicked Activate on a Pending student, and when. */
-  activatedBy?: { by: string; at: string };
-  /** The Super Admin who approved the record: a payment (new student) or an activation. */
-  approval?: { by: string; at: string; kind?: "payment" | "activation" };
+  /** 1. Who added the student (status In Progress). */
+  addedBy?: Stamp;
+  /** 2. The admin who activated the record (status Pending Super Admin Approval). */
+  activatedBy?: Stamp;
+  /** A Super Admin sent the record back to In Progress, with a reason. */
+  sentBack?: Stamp & { reason: string };
+  /** 3. The Super Admin who confirmed payment and approved (status Activated). */
+  approval?: Stamp;
+  /** Invitation email with the confirmation link, sent when the record is approved. */
+  invite?: Stamp & { to: string };
+  /** 4. When the student confirmed the invitation link (status Onboarded). */
+  onboardedAt?: string;
+  /** 5. Who marked the programme completed (status Completed). */
+  completedBy?: Stamp;
   cohort: string;
   startDate: string;
   progress: number;
@@ -206,16 +220,30 @@ export const MENTORS: Mentor[] = [
   { id: "MEN-06", name: "Ronke Bello", programs: ["Digital Marketing"], students: 2, capacity: 6 },
 ];
 
-export const TALENTS: SponsoredTalent[] = [
-  { id: "TLT-001", name: "Chisom Okeke", email: "chisom.o@email.com", phone: "+234 803 111 2201", program: "Software Engineering", sponsorId: "SPO-001", type: "Full", pledged: 3000, received: 2250, status: "Active", cohort: "Cohort 4", startDate: "2026-01-20", progress: 72, certifications: "0 earned", internship: "Not Started", mentorId: "MEN-01", sponsorHistory: [{ from: null, to: "SPO-001", at: "2026-01-20T09:00:00", by: "Kemi Okon" }] },
-  { id: "TLT-002", name: "Bola Adeyemi", email: "bola.a@email.com", phone: "+234 803 111 2202", program: "Data Analytics", sponsorId: "SPO-001", type: "Full", pledged: 2800, received: 2800, status: "Completed", cohort: "Cohort 3", startDate: "2025-10-06", progress: 100, certifications: "1 earned", internship: "Placed", mentorId: "MEN-03", sponsorHistory: [{ from: null, to: "SPO-001", at: "2025-10-06T09:00:00", by: "Kemi Okon" }] },
-  { id: "TLT-003", name: "Emeka Nwosu", email: "emeka.n@email.com", phone: "+234 803 111 2203", program: "Software Engineering", sponsorId: "SPO-002", type: "Partial", pledged: 600, received: 300, status: "Active", cohort: "Cohort 4", startDate: "2026-03-05", progress: 48, certifications: "0 earned", internship: "Not Started", mentorId: "MEN-01", sponsorHistory: [{ from: null, to: "SPO-002", at: "2026-03-05T09:00:00", by: "Kemi Okon" }] },
-  { id: "TLT-004", name: "Ngozi Eze", email: "ngozi.e@email.com", phone: "+234 803 111 2204", program: "Data Analytics", sponsorId: "SPO-002", type: "Partial", pledged: 600, received: 600, status: "Active", cohort: "Cohort 4", startDate: "2026-03-05", progress: 55, certifications: "0 earned", internship: "Not Started", mentorId: "MEN-03", sponsorHistory: [{ from: null, to: "SPO-002", at: "2026-03-05T09:00:00", by: "Kemi Okon" }] },
-  { id: "TLT-005", name: "Amara Diallo", email: "amara.d@email.com", phone: "+234 803 111 2205", program: "Software Engineering", sponsorId: "SPO-003", type: "Full", pledged: 3000, received: 3000, status: "Completed", cohort: "Cohort 2", startDate: "2025-09-05", progress: 100, certifications: "1 earned", internship: "Placed", mentorId: "MEN-01", sponsorHistory: [{ from: null, to: "SPO-003", at: "2025-09-05T09:00:00", by: "Kemi Okon" }] },
-  { id: "TLT-006", name: "John Uche", email: "john.u@email.com", phone: "+234 803 111 2206", program: "Software Engineering", sponsorId: "SPO-004", type: "Partial", pledged: 500, received: 0, status: "Pending", cohort: "Cohort 5", startDate: "2026-09-15", progress: 0, certifications: "0 earned", internship: "Not Started", sponsorHistory: [{ from: null, to: "SPO-004", at: "2026-09-15T09:00:00", by: "Kemi Okon" }] },
-  { id: "TLT-007", name: "Kemi Okonkwo", email: "kemi.o@email.com", phone: "+234 803 111 2207", program: "Product Design", sponsorId: "SPO-001", type: "Full", pledged: 2500, received: 1875, status: "Active", cohort: "Cohort 4", startDate: "2026-01-20", progress: 64, certifications: "0 earned", internship: "Not Started", mentorId: "MEN-02", sponsorHistory: [{ from: null, to: "SPO-001", at: "2026-01-20T09:00:00", by: "Kemi Okon" }] },
-  { id: "TLT-008", name: "Tola Hassan", email: "tola.h@email.com", phone: "+234 803 111 2208", program: "Product Management", sponsorId: "SPO-001", type: "Full", pledged: 2600, received: 2600, status: "Completed", cohort: "Cohort 3", startDate: "2025-10-06", progress: 100, certifications: "1 earned", internship: "Applied", mentorId: "MEN-04", sponsorHistory: [{ from: null, to: "SPO-001", at: "2025-10-06T09:00:00", by: "Kemi Okon" }] },
+/** Sample history for a student who went through the workflow: approved on `approved`, then onboarded and completed if given. */
+function trail(approved: string, onboarded?: string, completed?: string): Pick<SponsoredTalent, "addedBy" | "activatedBy" | "approval" | "onboardedAt" | "completedBy"> {
+  const at = (d: string, t: string) => `${d}T${t}`;
+  const by = "Kemi Okon";
+  return {
+    addedBy: { at: at(approved, "08:00:00"), by },
+    activatedBy: { at: at(approved, "09:00:00"), by },
+    approval: { at: at(approved, "15:00:00"), by: "Super Admin" },
+    ...(onboarded ? { onboardedAt: at(onboarded, "09:00:00") } : {}),
+    ...(completed ? { completedBy: { at: at(completed, "12:00:00"), by } } : {}),
+  };
+}
+
+const TALENT_ROWS: SponsoredTalent[] = [
+  { id: "TLT-001", name: "Chisom Okeke", email: "chisom.o@email.com", phone: "+234 803 111 2201", program: "Software Engineering", sponsorId: "SPO-001", type: "Full", pledged: 3000, received: 2250, status: "Onboarded", ...trail("2026-01-12", "2026-01-20"), cohort: "Cohort 4", startDate: "2026-01-20", progress: 72, certifications: "0 earned", internship: "Not Started", mentorId: "MEN-01", sponsorHistory: [{ from: null, to: "SPO-001", at: "2026-01-20T09:00:00", by: "Kemi Okon" }] },
+  { id: "TLT-002", name: "Bola Adeyemi", email: "bola.a@email.com", phone: "+234 803 111 2202", program: "Data Analytics", sponsorId: "SPO-001", type: "Full", pledged: 2800, received: 2800, status: "Completed", ...trail("2025-09-28", "2025-10-06", "2026-06-30"), cohort: "Cohort 3", startDate: "2025-10-06", progress: 100, certifications: "1 earned", internship: "Placed", mentorId: "MEN-03", sponsorHistory: [{ from: null, to: "SPO-001", at: "2025-10-06T09:00:00", by: "Kemi Okon" }] },
+  { id: "TLT-003", name: "Emeka Nwosu", email: "emeka.n@email.com", phone: "+234 803 111 2203", program: "Software Engineering", sponsorId: "SPO-002", type: "Partial", pledged: 600, received: 300, status: "Onboarded", ...trail("2026-02-25", "2026-03-05"), cohort: "Cohort 4", startDate: "2026-03-05", progress: 48, certifications: "0 earned", internship: "Not Started", mentorId: "MEN-01", sponsorHistory: [{ from: null, to: "SPO-002", at: "2026-03-05T09:00:00", by: "Kemi Okon" }] },
+  { id: "TLT-004", name: "Ngozi Eze", email: "ngozi.e@email.com", phone: "+234 803 111 2204", program: "Data Analytics", sponsorId: "SPO-002", type: "Partial", pledged: 600, received: 600, status: "Activated", ...trail("2026-02-25"), cohort: "Cohort 4", startDate: "2026-03-05", progress: 55, certifications: "0 earned", internship: "Not Started", mentorId: "MEN-03", sponsorHistory: [{ from: null, to: "SPO-002", at: "2026-03-05T09:00:00", by: "Kemi Okon" }] },
+  { id: "TLT-005", name: "Amara Diallo", email: "amara.d@email.com", phone: "+234 803 111 2205", program: "Software Engineering", sponsorId: "SPO-003", type: "Full", pledged: 3000, received: 3000, status: "Completed", ...trail("2025-08-28", "2025-09-05", "2026-03-31"), cohort: "Cohort 2", startDate: "2025-09-05", progress: 100, certifications: "1 earned", internship: "Placed", mentorId: "MEN-01", sponsorHistory: [{ from: null, to: "SPO-003", at: "2025-09-05T09:00:00", by: "Kemi Okon" }] },
+  { id: "TLT-006", name: "John Uche", email: "john.u@email.com", phone: "+234 803 111 2206", program: "Software Engineering", sponsorId: "SPO-004", type: "Partial", pledged: 500, received: 0, status: "In Progress", addedBy: { at: "2026-08-20T10:00:00", by: "Kemi Okon" }, cohort: "Cohort 5", startDate: "2026-09-15", progress: 0, certifications: "0 earned", internship: "Not Started", sponsorHistory: [{ from: null, to: "SPO-004", at: "2026-09-15T09:00:00", by: "Kemi Okon" }] },
+  { id: "TLT-007", name: "Kemi Okonkwo", email: "kemi.o@email.com", phone: "+234 803 111 2207", program: "Product Design", sponsorId: "SPO-001", type: "Full", pledged: 2500, received: 1875, status: "Pending Super Admin Approval", addedBy: { at: "2026-01-10T10:00:00", by: "Kemi Okon" }, activatedBy: { at: "2026-01-14T11:30:00", by: "Kemi Okon" }, cohort: "Cohort 4", startDate: "2026-01-20", progress: 64, certifications: "0 earned", internship: "Not Started", mentorId: "MEN-02", sponsorHistory: [{ from: null, to: "SPO-001", at: "2026-01-20T09:00:00", by: "Kemi Okon" }] },
+  { id: "TLT-008", name: "Tola Hassan", email: "tola.h@email.com", phone: "+234 803 111 2208", program: "Product Management", sponsorId: "SPO-001", type: "Full", pledged: 2600, received: 2600, status: "Completed", ...trail("2025-09-28", "2025-10-06", "2026-06-30"), cohort: "Cohort 3", startDate: "2025-10-06", progress: 100, certifications: "1 earned", internship: "Applied", mentorId: "MEN-04", sponsorHistory: [{ from: null, to: "SPO-001", at: "2025-10-06T09:00:00", by: "Kemi Okon" }] },
 ];
+export const TALENTS: SponsoredTalent[] = TALENT_ROWS.map((t) => (t.approval ? { ...t, invite: { ...t.approval, to: t.email } } : t));
 
 // ---- Sponsorship requests (website submissions) ----------------------------------------
 

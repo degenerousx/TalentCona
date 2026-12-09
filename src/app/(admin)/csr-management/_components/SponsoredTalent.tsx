@@ -1,12 +1,12 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { ArrowRightLeft, Building2, Clock, Eye, Power, FileSpreadsheet, Pencil, Plus, ShieldCheck, UserPlus } from "lucide-react";
+import { ArrowRightLeft, Award, Building2, Check, Clock, Eye, Mail, Power, FileSpreadsheet, Pencil, Plus, ShieldCheck, Undo2, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/cn";
 import { useCurrentAdmin } from "@/lib/currentAdmin";
 import { useSession } from "@/lib/session";
-import { ACTIVATION_PENDING, AWAITING_APPROVAL, COHORTS, MENTORS, PROGRAMS, STATUS_OPTIONS, needsApproval, usd, type Sponsor, type SponsoredTalent, type SponsorshipType, type TalentStatus } from "./data";
+import { AWAITING_APPROVAL, COHORTS, IN_PROGRESS, MENTORS, PROGRAMS, TALENT_STATUSES, needsApproval, usd, type Sponsor, type SponsoredTalent, type SponsorshipType, type Stamp } from "./data";
 import { Badge, Bar, Btn, Empty, Field, InfoTile, Input, Modal, Panel, Select, Toolbar, card } from "./ui";
 import { nowIso, when } from "./AdminUpdates";
 import { BulkStudents } from "./BulkStudents";
@@ -16,12 +16,14 @@ const mentorName = (id?: string) => MENTORS.find((m) => m.id === id)?.name ?? "N
 /**
  * Sponsored Talent: students assigned to a sponsor, with what was pledged and
  * received for each. Admins add students (one by one or in bulk), edit them
- * and reassign their sponsor. Every new student starts as "Pending Super Admin
- * Approval"; only a Super Admin can approve it, once payment is confirmed.
+ * and reassign their sponsor. The status follows the workflow in TALENT_STATUSES
+ * and only changes through its actions: Activate (any admin), Approve or Send
+ * back (Super Admin only), the student confirming the emailed link, and Mark
+ * programme completed.
  * Mock only: local state, no API calls.
  */
 
-const STATUS = ["All", "Active", "Completed", "Pending", AWAITING_APPROVAL, ACTIVATION_PENDING] as const;
+const STATUS = ["All", ...TALENT_STATUSES] as const;
 const TYPE = ["All", "Full", "Partial"] as const;
 const th = "bg-[#f9fafb]/60 px-4 py-3 text-left text-xs leading-4 font-semibold tracking-[0.6px] text-[#6a7282] uppercase";
 const td = "px-4 py-3";
@@ -61,10 +63,35 @@ export function SponsoredTalentTab({ talents, setTalents, sponsors }: Props) {
   const takenEmails = (exceptId?: string) => talents.filter((t) => t.id !== exceptId).map((t) => t.email.toLowerCase());
   const update = (id: string, patch: (t: SponsoredTalent) => SponsoredTalent) => setTalents((ts) => ts.map((t) => (t.id === id ? patch(t) : t)));
   const awaiting = talents.filter((t) => needsApproval(t.status)).length;
-  /** Admin activates a Pending student; it waits for a Super Admin to approve. */
+  const stamp = (): Stamp => ({ by: me, at: nowIso() });
+  /** 1 → 2. Any admin activates an In Progress record; it then waits for a Super Admin. */
   const activate = (t: SponsoredTalent) => {
-    update(t.id, (x) => ({ ...x, status: ACTIVATION_PENDING, activatedBy: { by: me, at: nowIso() }, approval: undefined }));
+    update(t.id, (x) => ({ ...x, status: AWAITING_APPROVAL, activatedBy: stamp() }));
     toast.success(`${t.name} activated. Waiting for Super Admin approval.`);
+  };
+  /** 2 → 3. A Super Admin confirms payment and approves; the invitation email goes out. */
+  const approve = (t: SponsoredTalent) => {
+    update(t.id, (x) => ({ ...x, status: "Activated", approval: stamp(), sentBack: undefined, invite: { ...stamp(), to: x.email } }));
+    toast.success(`${t.name} is Activated. Invitation sent to ${t.email}.`);
+  };
+  /** 2 → 1. A Super Admin sends the record back with a reason. */
+  const sendBack = (t: SponsoredTalent, reason: string) => {
+    update(t.id, (x) => ({ ...x, status: IN_PROGRESS, activatedBy: undefined, sentBack: { ...stamp(), reason } }));
+    toast.success(`${t.name} sent back to ${IN_PROGRESS}.`);
+  };
+  const resendInvite = (t: SponsoredTalent) => {
+    update(t.id, (x) => ({ ...x, invite: { ...stamp(), to: x.email } }));
+    toast.success(`Invitation resent to ${t.email}.`);
+  };
+  /** 3 → 4. The student confirmed the link in the invitation email. */
+  const onboard = (t: SponsoredTalent) => {
+    update(t.id, (x) => ({ ...x, status: "Onboarded", onboardedAt: nowIso() }));
+    toast.success(`${t.name} confirmed the invitation and is Onboarded.`);
+  };
+  /** 4 → 5. The student finished their programme. */
+  const complete = (t: SponsoredTalent) => {
+    update(t.id, (x) => ({ ...x, status: "Completed", completedBy: stamp(), progress: 100 }));
+    toast.success(`${t.name} has Completed the programme.`);
   };
   const added = (list: SponsoredTalent[]) => {
     setTalents((ts) => [...list, ...ts]);
@@ -88,20 +115,14 @@ export function SponsoredTalentTab({ talents, setTalents, sponsors }: Props) {
           <ShieldCheck className="size-5 shrink-0 text-[#c6005c]" />
           <p className="flex-1 text-sm text-[#a2004c]">
             {isSuper
-              ? `${awaiting} ${awaiting === 1 ? "student is" : "students are"} waiting for your approval (new students and activations). Review each one, then approve it.`
+              ? `${awaiting} ${awaiting === 1 ? "student is" : "students are"} waiting for your approval. Confirm the payment for each one, then approve it.`
               : `${awaiting} ${awaiting === 1 ? "student is" : "students are"} pending Super Admin approval. Only a Super Admin can approve them.`}
           </p>
-          <span className="flex gap-4">
-            {([AWAITING_APPROVAL, ACTIVATION_PENDING] as const).map(
-              (s) =>
-                status !== s &&
-                talents.some((t) => t.status === s) && (
-                  <button key={s} type="button" onClick={() => setStatus(s)} className="text-sm font-semibold text-[#c6005c] hover:underline">
-                    {s === AWAITING_APPROVAL ? "Show new students" : "Show activations"}
-                  </button>
-                ),
-            )}
-          </span>
+          {status !== AWAITING_APPROVAL && (
+            <button type="button" onClick={() => setStatus(AWAITING_APPROVAL)} className="text-sm font-semibold text-[#c6005c] hover:underline">
+              Show them
+            </button>
+          )}
         </div>
       )}
       <div className="flex flex-wrap justify-end gap-3">
@@ -150,7 +171,7 @@ export function SponsoredTalentTab({ talents, setTalents, sponsors }: Props) {
                     <Badge>{t.status}</Badge>
                   </td>
                   <td className={cn(td, "whitespace-nowrap")}>
-                    {t.status === "Pending" && (
+                    {t.status === IN_PROGRESS && (
                       <button
                         type="button"
                         aria-label={`Activate ${t.name}`}
@@ -233,17 +254,16 @@ export function SponsoredTalentTab({ talents, setTalents, sponsors }: Props) {
           takenEmails={takenEmails(open.id)}
           onClose={() => setOpenId(null)}
           onSave={(d) => {
-            // Sent back for approval: the earlier approval no longer applies.
-            update(open.id, (t) => withSponsor({ ...t, ...d, sponsorId: t.sponsorId, approval: needsApproval(d.status) ? undefined : t.approval }, d.sponsorId));
+            // The status is never edited by hand: it only changes through the workflow actions.
+            update(open.id, (t) => withSponsor({ ...t, ...d, status: t.status, sponsorId: t.sponsorId }, d.sponsorId));
             toast.success("Saved (design preview: nothing is stored)");
           }}
-          onApprove={() => {
-            update(open.id, (t) => ({ ...t, status: "Active", approval: { by: me, at: nowIso(), kind: t.status === ACTIVATION_PENDING ? "activation" : "payment" } }));
-            toast.success(`${open.name} approved and now Active`);
-          }}
-          onActivate={() => {
-            activate(open);
-          }}
+          onActivate={() => activate(open)}
+          onApprove={() => approve(open)}
+          onSendBack={(reason) => sendBack(open, reason)}
+          onResendInvite={() => resendInvite(open)}
+          onOnboard={() => onboard(open)}
+          onComplete={() => complete(open)}
           onReassign={(sponsorId) => {
             update(open.id, (t) => withSponsor(t, sponsorId));
             toast.success(`${open.name} reassigned to ${sponsorName(sponsorId)}`);
@@ -265,8 +285,8 @@ function PaymentPendingModal({ students, onClose }: { students: SponsoredTalent[
         <p className="flex items-start gap-3 rounded-[12px] border border-[#fccee8] bg-[#fdf2f8] p-4 text-sm text-[#a2004c]">
           <Clock className="mt-0.5 size-5 shrink-0" />
           <span>
-            {n} {n === 1 ? "student was" : "students were"} added with the status <strong>{AWAITING_APPROVAL}</strong>. {n === 1 ? "It stays" : "They stay"} pending until a Super
-            Admin confirms the payment has been made and approves {n === 1 ? "it" : "them"}.
+            {n} {n === 1 ? "student was" : "students were"} added with the status <strong>{IN_PROGRESS}</strong>. Once an admin activates {n === 1 ? "it" : "them"}, {n === 1 ? "it waits" : "they wait"} as{" "}
+            <strong>{AWAITING_APPROVAL}</strong> until a Super Admin confirms the payment has been made and approves.
           </span>
         </p>
         <ul className="flex max-h-60 flex-col divide-y divide-[#f3f4f6] overflow-y-auto rounded-[12px] border border-[#e5e7eb]">
@@ -296,7 +316,7 @@ type StudentDraft = Pick<SponsoredTalent, "name" | "email" | "phone" | "program"
 };
 
 const blank = (sponsorId: string): StudentDraft => ({
-  name: "", email: "", phone: "", program: PROGRAMS[2], sponsorId, type: "Full", status: AWAITING_APPROVAL, cohort: COHORTS[3], startDate: "", pledged: "", received: "0",
+  name: "", email: "", phone: "", program: PROGRAMS[2], sponsorId, type: "Full", status: IN_PROGRESS, cohort: COHORTS[3], startDate: "", pledged: "", received: "0",
 });
 const toDraft = (t: SponsoredTalent): StudentDraft => ({ ...t, pledged: String(t.pledged), received: String(t.received) });
 const amount = (v: string) => (/^\d+(\.\d{1,2})?$/.test(v.replace(/,/g, "").trim()) ? Number(v.replace(/,/g, "")) : NaN);
@@ -320,11 +340,8 @@ const fromDraft = (d: StudentDraft) => ({
   ...d, name: d.name.trim(), email: d.email.trim(), phone: d.phone.trim(), pledged: amount(d.pledged), received: amount(d.received || "0"),
 });
 
-/**
- * `adding`: new students always start pending approval, so there's no status to pick.
- * `locked`: the saved record is awaiting approval, which only a Super Admin's Approve can change.
- */
-function StudentFields({ d, set, sponsors, adding, locked }: { d: StudentDraft; set: (p: Partial<StudentDraft>) => void; sponsors: Sponsor[]; adding?: boolean; locked?: boolean }) {
+/** The status isn't a field: it only changes through the workflow actions, so it's shown read-only. */
+function StudentFields({ d, set, sponsors }: { d: StudentDraft; set: (p: Partial<StudentDraft>) => void; sponsors: Sponsor[] }) {
   return (
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
       <Field label="Full Name *">
@@ -370,26 +387,13 @@ function StudentFields({ d, set, sponsors, adding, locked }: { d: StudentDraft; 
       <Field label="Received (USD) *">
         <Input inputMode="decimal" value={d.received} onChange={(e) => set({ received: e.target.value })} placeholder="0" />
       </Field>
-      {adding ? (
-        <div className="flex flex-col gap-1.5">
-          <span className="text-sm leading-5 font-medium text-[#364153]">Status</span>
-          <p className="flex min-h-[42px] items-center">
-            <Badge>{AWAITING_APPROVAL}</Badge>
-          </p>
-        </div>
-      ) : locked ? (
-        <Field label="Status">
-          <Select value={d.status} disabled options={[d.status]} aria-describedby="status-locked" />
-          <span id="status-locked" className="text-xs text-[#6a7282]">
-            Only a Super Admin can change this, by approving the record.
-          </span>
-        </Field>
-      ) : (
-        <Field label="Status *">
-          <Select value={d.status} onChange={(e) => set({ status: e.target.value as TalentStatus })} options={[...STATUS_OPTIONS]} />
-          {d.status === AWAITING_APPROVAL && <span className="text-xs text-[#6a7282]">The student will need Super Admin approval again.</span>}
-        </Field>
-      )}
+      <div className="flex flex-col gap-1.5">
+        <span className="text-sm leading-5 font-medium text-[#364153]">Status</span>
+        <p className="flex min-h-[42px] items-center">
+          <Badge>{d.status}</Badge>
+        </p>
+        <span className="text-xs text-[#6a7282]">Changes automatically as the student moves through the workflow.</span>
+      </div>
       <Field label="Start Date *">
         <Input type="date" value={d.startDate} onChange={(e) => set({ startDate: e.target.value })} />
       </Field>
@@ -457,7 +461,7 @@ function AddStudents({
         onSave(
           rows.map((r, i) => ({
             ...fromDraft(r),
-            status: AWAITING_APPROVAL,
+            status: IN_PROGRESS,
             addedBy: { by: me, at: nowIso() },
             id: `TLT-${String(nextNumber + i).padStart(3, "0")}`,
             progress: 0,
@@ -469,7 +473,7 @@ function AddStudents({
       }}
     >
       <p className="text-xs text-[#6a7282]">
-        Fields marked * are required. New students start as <strong className="font-medium">{AWAITING_APPROVAL}</strong> until a Super Admin confirms payment.
+        Fields marked * are required. New students start as <strong className="font-medium">{IN_PROGRESS}</strong>; activating them sends them to a Super Admin for payment confirmation and approval.
       </p>
       {rows.map((r, i) => (
         <fieldset key={i} className="rounded-[12px] border border-[#e5e7eb] p-4">
@@ -481,7 +485,7 @@ function AddStudents({
               </button>
             )}
           </legend>
-          <StudentFields d={r} set={(p) => setRow(i, p)} sponsors={sponsors} adding />
+          <StudentFields d={r} set={(p) => setRow(i, p)} sponsors={sponsors} />
         </fieldset>
       ))}
       <button
@@ -516,8 +520,12 @@ function TalentPanel({
   takenEmails,
   onClose,
   onSave,
-  onApprove,
   onActivate,
+  onApprove,
+  onSendBack,
+  onResendInvite,
+  onOnboard,
+  onComplete,
   onReassign,
 }: {
   t: SponsoredTalent;
@@ -527,14 +535,16 @@ function TalentPanel({
   takenEmails: string[];
   onClose: () => void;
   onSave: (d: ReturnType<typeof fromDraft>) => void;
-  onApprove: () => void;
   onActivate: () => void;
+  onApprove: () => void;
+  onSendBack: (reason: string) => void;
+  onResendInvite: () => void;
+  onOnboard: () => void;
+  onComplete: () => void;
   onReassign: (sponsorId: string) => void;
 }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<StudentDraft>(toDraft(t));
-  const [paid, setPaid] = useState(false);
-  const activation = t.status === ACTIVATION_PENDING;
   const [error, setError] = useState<string | null>(null);
   const [reassignTo, setReassignTo] = useState(t.sponsorId);
 
@@ -549,13 +559,12 @@ function TalentPanel({
             const err = check(draft, takenEmails);
             setError(err);
             if (err) return;
-            // The status of a record awaiting approval only changes through Approve.
-            onSave({ ...fromDraft(draft), status: needsApproval(t.status) ? t.status : draft.status });
+            onSave(fromDraft(draft));
             setEditing(false);
           }}
         >
           <h3 className="text-base font-bold text-[#101828]">Edit Information</h3>
-          <StudentFields d={draft} set={(p) => setDraft((x) => ({ ...x, ...p }))} sponsors={sponsors} locked={needsApproval(t.status)} />
+          <StudentFields d={draft} set={(p) => setDraft((x) => ({ ...x, ...p }))} sponsors={sponsors} />
           {error && (
             <p role="alert" className="text-sm text-[#c10007]">
               {error}
@@ -577,46 +586,17 @@ function TalentPanel({
         </form>
       ) : (
         <div className="flex flex-col gap-6">
-          {needsApproval(t.status) ? (
-            <section aria-labelledby="approval-heading" className="rounded-[12px] border border-[#fccee8] bg-[#fdf2f8] p-4">
-              <h3 id="approval-heading" className="flex items-center gap-2 text-sm font-semibold text-[#a2004c]">
-                <Clock className="size-4" /> {activation ? "Activation pending Super Admin approval" : "Payment confirmation pending"}
-              </h3>
-              <p className="mt-1 text-sm text-[#a2004c]">
-                {activation
-                  ? `${t.activatedBy ? `Activated by ${t.activatedBy.by} on ${when(t.activatedBy.at)}. ` : ""}The student stays pending until a Super Admin reviews and approves the activation.`
-                  : `${t.addedBy ? `Added by ${t.addedBy.by} on ${when(t.addedBy.at)}. ` : ""}This record needs Super Admin approval once the payment has been confirmed.`}
-              </p>
-              {isSuper ? (
-                <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                  <label className="flex items-center gap-2 text-sm text-[#364153]">
-                    <input type="checkbox" checked={paid} onChange={(e) => setPaid(e.target.checked)} className="size-4 accent-[#722fff]" />
-                    {activation ? "I've reviewed this activation" : "I've confirmed the payment has been made"}
-                  </label>
-                  <Btn className="flex items-center justify-center gap-2 px-4 py-2.5" disabled={!paid} onClick={onApprove}>
-                    <ShieldCheck className="size-4" /> Approve
-                  </Btn>
-                </div>
-              ) : (
-                <p className="mt-3 text-xs font-medium text-[#a2004c]">Only a Super Admin can approve this record.</p>
-              )}
-            </section>
-          ) : (
-            t.approval && (
-              <p className="flex items-center gap-2 rounded-[12px] border border-[#b9f8cf] bg-[#f0fdf4] px-4 py-3 text-sm text-[#008236]">
-                <ShieldCheck className="size-4 shrink-0" /> {t.approval.kind === "activation" ? "Activation approved" : "Payment confirmed and approved"} by {t.approval.by} on{" "}
-                {when(t.approval.at)}
-              </p>
-            )
-          )}
-          {t.status === "Pending" && (
-            <div className="flex flex-col gap-3 rounded-[12px] border border-[#c6d2ff] bg-[#eef2ff] p-4 sm:flex-row sm:items-center sm:justify-between">
-              <p className="text-sm text-[#432dd7]">This student is Pending. Activating them sends the activation to a Super Admin for approval.</p>
-              <Btn className="flex shrink-0 items-center justify-center gap-2 px-4 py-2.5" onClick={onActivate}>
-                <Power className="size-4" /> Activate
-              </Btn>
-            </div>
-          )}
+          <Workflow t={t} />
+          <NextStep
+            t={t}
+            isSuper={isSuper}
+            onActivate={onActivate}
+            onApprove={onApprove}
+            onSendBack={onSendBack}
+            onResendInvite={onResendInvite}
+            onOnboard={onOnboard}
+            onComplete={onComplete}
+          />
           <div className="flex items-center justify-between gap-3">
             <h3 className="text-sm font-semibold text-[#101828]">Student Details</h3>
             <button
@@ -689,4 +669,205 @@ function TalentPanel({
       )}
     </Panel>
   );
+}
+
+// ---- Status workflow ------------------------------------------------------------
+
+const STEP_NOTE: Record<(typeof TALENT_STATUSES)[number], string> = {
+  "In Progress": "Record added and being processed",
+  "Pending Super Admin Approval": "Activated by an admin, awaiting a Super Admin",
+  Activated: "Payment confirmed and approved by a Super Admin",
+  Onboarded: "Student confirmed the invitation link",
+  Completed: "Student completed the programme",
+};
+
+/** The five statuses in order, with who moved the student into each and when. */
+function Workflow({ t }: { t: SponsoredTalent }) {
+  const current = TALENT_STATUSES.indexOf(t.status);
+  const stamps: (Stamp | undefined)[] = [
+    t.addedBy,
+    t.activatedBy,
+    t.approval,
+    t.onboardedAt ? { by: t.name, at: t.onboardedAt } : undefined,
+    t.completedBy,
+  ];
+  return (
+    <section aria-labelledby="workflow-heading" className="rounded-[12px] border border-[#e5e7eb] p-4">
+      <h3 id="workflow-heading" className="text-sm font-semibold text-[#101828]">
+        Status Workflow
+      </h3>
+      <ol aria-label="Status workflow" className="mt-3 flex flex-col">
+        {TALENT_STATUSES.map((s, i) => {
+          const done = i < current;
+          const now = i === current;
+          const st = stamps[i];
+          return (
+            <li key={s} aria-current={now ? "step" : undefined} className="relative flex gap-3 pb-4 last:pb-0">
+              {i < TALENT_STATUSES.length - 1 && <span aria-hidden className={cn("absolute top-6 left-[11px] h-[calc(100%-24px)] w-0.5", done ? "bg-[#722fff]" : "bg-[#e5e7eb]")} />}
+              <span
+                aria-hidden
+                className={cn(
+                  "flex size-6 shrink-0 items-center justify-center rounded-full border-2 text-[11px] font-semibold",
+                  done ? "border-[#722fff] bg-[#722fff] text-white" : now ? "border-[#722fff] bg-white text-[#722fff]" : "border-[#e5e7eb] bg-white text-[#99a1af]",
+                )}
+              >
+                {done ? <Check className="size-3.5" /> : i + 1}
+              </span>
+              <span className="flex flex-col">
+                <span className={cn("text-sm font-medium", done || now ? "text-[#101828]" : "text-[#99a1af]")}>
+                  {s}
+                  {now && <span className="sr-only"> (current)</span>}
+                </span>
+                <span className="text-xs text-[#6a7282]">{STEP_NOTE[s]}</span>
+                {(done || now) && st && (
+                  <span className="text-xs text-[#99a1af]">
+                    {when(st.at)} · {st.by}
+                  </span>
+                )}
+              </span>
+            </li>
+          );
+        })}
+      </ol>
+    </section>
+  );
+}
+
+const box = "rounded-[12px] border p-4";
+
+/** What happens next for this student, with the one action that moves them on. */
+function NextStep({
+  t,
+  isSuper,
+  onActivate,
+  onApprove,
+  onSendBack,
+  onResendInvite,
+  onOnboard,
+  onComplete,
+}: {
+  t: SponsoredTalent;
+  isSuper: boolean;
+  onActivate: () => void;
+  onApprove: () => void;
+  onSendBack: (reason: string) => void;
+  onResendInvite: () => void;
+  onOnboard: () => void;
+  onComplete: () => void;
+}) {
+  const [paid, setPaid] = useState(false);
+  const [sendingBack, setSendingBack] = useState(false);
+  const [reason, setReason] = useState("");
+
+  switch (t.status) {
+    case "In Progress":
+      return (
+        <section aria-labelledby="next-heading" className={cn(box, "border-[#fee685] bg-[#fffbeb]")}>
+          <h3 id="next-heading" className="flex items-center gap-2 text-sm font-semibold text-[#bb4d00]">
+            <Clock className="size-4" /> In progress
+          </h3>
+          {t.sentBack && (
+            <p className="mt-1 text-sm text-[#bb4d00]">
+              Sent back by {t.sentBack.by} on {when(t.sentBack.at)}: “{t.sentBack.reason}”
+            </p>
+          )}
+          <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-sm text-[#7b3306]">When the record is ready, activate it. It then waits for a Super Admin to confirm payment and approve.</p>
+            <Btn className="flex shrink-0 items-center justify-center gap-2 px-4 py-2.5" onClick={onActivate}>
+              <Power className="size-4" /> Activate
+            </Btn>
+          </div>
+        </section>
+      );
+    case "Pending Super Admin Approval":
+      return (
+        <section aria-labelledby="next-heading" className={cn(box, "border-[#fccee8] bg-[#fdf2f8]")}>
+          <h3 id="next-heading" className="flex items-center gap-2 text-sm font-semibold text-[#a2004c]">
+            <Clock className="size-4" /> Pending Super Admin approval
+          </h3>
+          <p className="mt-1 text-sm text-[#a2004c]">
+            {t.activatedBy ? `Activated by ${t.activatedBy.by} on ${when(t.activatedBy.at)}. ` : ""}Approving confirms the payment has been made, activates the student and emails
+            them an invitation link.
+          </p>
+          {!isSuper ? (
+            <p className="mt-3 text-xs font-medium text-[#a2004c]">Only a Super Admin can approve this record.</p>
+          ) : sendingBack ? (
+            <form
+              className="mt-4 flex flex-col gap-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (reason.trim()) onSendBack(reason.trim());
+              }}
+            >
+              <Field label="Reason for sending back *">
+                <Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Payment not received yet" />
+              </Field>
+              <div className="flex justify-end gap-2">
+                <Btn variant="outline" onClick={() => setSendingBack(false)}>
+                  Cancel
+                </Btn>
+                <Btn type="submit" disabled={!reason.trim()}>
+                  Send back
+                </Btn>
+              </div>
+            </form>
+          ) : (
+            <div className="mt-4 flex flex-col gap-3">
+              <label className="flex items-center gap-2 text-sm text-[#364153]">
+                <input type="checkbox" checked={paid} onChange={(e) => setPaid(e.target.checked)} className="size-4 accent-[#722fff]" />
+                I&apos;ve confirmed the payment has been made
+              </label>
+              <div className="flex flex-wrap justify-end gap-2">
+                <Btn variant="outline" className="flex items-center justify-center gap-2 px-4 py-2.5" onClick={() => setSendingBack(true)}>
+                  <Undo2 className="size-4" /> Send back
+                </Btn>
+                <Btn className="flex items-center justify-center gap-2 px-4 py-2.5" disabled={!paid} onClick={onApprove}>
+                  <ShieldCheck className="size-4" /> Approve
+                </Btn>
+              </div>
+            </div>
+          )}
+        </section>
+      );
+    case "Activated":
+      return (
+        <section aria-labelledby="next-heading" className={cn(box, "border-[#c6d2ff] bg-[#eef2ff]")}>
+          <h3 id="next-heading" className="flex items-center gap-2 text-sm font-semibold text-[#432dd7]">
+            <Mail className="size-4" /> Waiting for the student to confirm
+          </h3>
+          <p className="mt-1 text-sm text-[#432dd7]">
+            {t.invite ? `Invitation sent to ${t.invite.to} on ${when(t.invite.at)}. ` : ""}The status changes to Onboarded when the student confirms the link in the email.
+          </p>
+          <div className="mt-3 flex flex-wrap justify-end gap-2">
+            <Btn variant="outline" className="flex items-center gap-2 px-4 py-2.5" onClick={onResendInvite}>
+              <Mail className="size-4" /> Resend invitation
+            </Btn>
+            <Btn variant="outline" className="px-4 py-2.5" onClick={onOnboard}>
+              Simulate link confirmation
+            </Btn>
+          </div>
+          <p className="mt-2 text-right text-xs text-[#6a7282]">Design preview: no email is sent; “Simulate” stands in for the student clicking the link.</p>
+        </section>
+      );
+    case "Onboarded":
+      return (
+        <section aria-labelledby="next-heading" className={cn(box, "border-[#b9f8cf] bg-[#f0fdf4]")}>
+          <h3 id="next-heading" className="flex items-center gap-2 text-sm font-semibold text-[#008236]">
+            <Check className="size-4" /> Onboarded{t.onboardedAt ? ` on ${when(t.onboardedAt)}` : ""}
+          </h3>
+          <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-sm text-[#016630]">The student is on their programme. Mark it completed when they finish.</p>
+            <Btn className="flex shrink-0 items-center justify-center gap-2 px-4 py-2.5" onClick={onComplete}>
+              <Award className="size-4" /> Mark programme completed
+            </Btn>
+          </div>
+        </section>
+      );
+    case "Completed":
+      return (
+        <p className="flex items-center gap-2 rounded-[12px] border border-[#bedbff] bg-[#eff6ff] px-4 py-3 text-sm text-[#1447e6]">
+          <Award className="size-4 shrink-0" /> Programme completed{t.completedBy ? `, marked by ${t.completedBy.by} on ${when(t.completedBy.at)}` : ""}
+        </p>
+      );
+  }
 }

@@ -142,12 +142,12 @@ test.describe("sponsored talent", () => {
   test("the table has the design's columns, with pledged and received amounts", async ({ page }) => {
     const headers = page.getByRole("tabpanel").getByRole("columnheader");
     await expect(headers).toHaveText(["ID", "Student", "Email", "Program", "Sponsor", "Type", "Pledged", "Received", "Status", "Actions"]);
-    await expect(page.getByRole("row", { name: /TLT-001 Chisom Okeke .* TechBridge Foundation Full \$3,000 \$2,250 Active/ })).toBeVisible();
+    await expect(page.getByRole("row", { name: /TLT-001 Chisom Okeke .* TechBridge Foundation Full \$3,000 \$2,250 Onboarded/ })).toBeVisible();
     // Email has its own column.
     const cells = page.getByRole("row", { name: /TLT-001/ }).getByRole("cell");
     await expect(cells.nth(1)).toHaveText("Chisom Okeke");
     await expect(cells.nth(2)).toHaveText("chisom.o@email.com");
-    await expect(page.getByRole("row", { name: /TLT-006 John Uche .* Blessing Okafor Partial \$500 \$0 Pending/ })).toBeVisible();
+    await expect(page.getByRole("row", { name: /TLT-006 John Uche .* Blessing Okafor Partial \$500 \$0 In Progress/ })).toBeVisible();
   });
 
   test("add students assigned to a sponsor, including one created on the Sponsors tab", async ({ page }) => {
@@ -199,64 +199,83 @@ test.describe("sponsored talent", () => {
 
     // New students wait for a Super Admin to confirm payment.
     const modal = page.getByRole("dialog", { name: "Payment confirmation pending" });
-    await expect(modal).toContainText("2 students were added with the status Pending Super Admin Approval");
+    await expect(modal).toContainText("2 students were added with the status In Progress");
     await modal.getByRole("button", { name: "Got it" }).click();
-    await expect(page.getByRole("row", { name: /TLT-009 Ada Okafor .* Lagos Tech Trust Full \$3,000 \$1,500 Pending Super Admin Approval/ })).toBeVisible();
-    await expect(page.getByRole("row", { name: /TLT-010 Bayo Ojo .* TechBridge Foundation Full \$600 \$0 Pending Super Admin Approval/ })).toBeVisible();
+    await expect(page.getByRole("row", { name: /TLT-009 Ada Okafor .* Lagos Tech Trust Full \$3,000 \$1,500 In Progress/ })).toBeVisible();
+    await expect(page.getByRole("row", { name: /TLT-010 Bayo Ojo .* TechBridge Foundation Full \$600 \$0 In Progress/ })).toBeVisible();
   });
 
-  test("a Super Admin approves a pending student once payment is confirmed", async ({ page }) => {
+  test("the status filter lists the workflow statuses in order", async ({ page }) => {
+    const filter = page.getByRole("group", { name: "Filter by status" });
+    await expect(filter.getByRole("button")).toHaveText(["All", "In Progress", "Pending Super Admin Approval", "Activated", "Onboarded", "Completed"]);
+    await filter.getByRole("button", { name: "Activated", exact: true }).click();
+    await expect(page.getByRole("row", { name: /TLT-004 Ngozi Eze/ })).toBeVisible();
+    await expect(page.getByRole("row", { name: /TLT-001/ })).toHaveCount(0);
+  });
+
+  test("the full workflow: In Progress → Pending Super Admin Approval → Activated → Onboarded → Completed", async ({ page }) => {
     await addOne(page);
+    const row = page.getByRole("row", { name: /Ada Okafor/ });
+    await expect(row).toContainText("In Progress");
+    // Kemi Okonkwo is already waiting in the sample data.
     await expect(page.getByRole("status")).toContainText("1 student is waiting for your approval");
+
     await page.getByRole("button", { name: "View Ada Okafor" }).click();
     const d = page.getByRole("dialog", { name: "Ada Okafor" });
-    await expect(d).toContainText("Payment confirmation pending");
+    const workflow = d.getByRole("list", { name: "Status workflow" });
+    await expect(workflow.getByRole("listitem")).toHaveCount(5);
+    await expect(workflow.locator('[aria-current="step"]')).toContainText("In Progress");
 
-    // Editing can't change the status: only Approve can.
+    // The status is not editable by hand.
     await d.getByRole("button", { name: "Edit Information" }).click();
-    await expect(d.getByLabel("Status")).toBeDisabled();
+    await expect(d.getByLabel("Status *")).toHaveCount(0);
+    await expect(d.getByText("Changes automatically as the student moves through the workflow.")).toBeVisible();
     await d.getByRole("button", { name: "Cancel" }).click();
 
+    // 1 → 2: Activate.
+    await d.getByRole("button", { name: "Activate" }).click();
+    await expect(d).toContainText("Pending Super Admin approval");
+    await expect(workflow.locator('[aria-current="step"]')).toContainText("Pending Super Admin Approval");
+
+    // 2 → 3: a Super Admin confirms payment and approves; the invitation goes out.
     const approve = d.getByRole("button", { name: "Approve" });
     await expect(approve).toBeDisabled();
     await d.getByLabel("I've confirmed the payment has been made").check();
     await approve.click();
-    await expect(d).toContainText("Payment confirmed and approved by");
+    await expect(d).toContainText("Invitation sent to ada.okafor@example.com");
+    await expect(workflow.locator('[aria-current="step"]')).toContainText("Activated");
+    await d.getByRole("button", { name: "Resend invitation" }).click();
+
+    // 3 → 4: the student confirms the link.
+    await d.getByRole("button", { name: "Simulate link confirmation" }).click();
+    await expect(workflow.locator('[aria-current="step"]')).toContainText("Onboarded");
+
+    // 4 → 5: programme completed.
+    await d.getByRole("button", { name: "Mark programme completed" }).click();
+    await expect(d).toContainText("Programme completed, marked by");
+    await expect(workflow.locator('[aria-current="step"]')).toContainText("Completed");
     await page.keyboard.press("Escape");
-    await expect(page.getByRole("row", { name: /Ada Okafor .* Active/ })).toBeVisible();
+    await expect(row).toContainText("Completed");
+  });
+
+  test("a Super Admin can send a record back to In Progress with a reason", async ({ page }) => {
+    await page.getByRole("button", { name: "View Kemi Okonkwo" }).click();
+    const d = page.getByRole("dialog", { name: "Kemi Okonkwo" });
+    await d.getByRole("button", { name: "Send back" }).click();
+    await d.getByLabel("Reason for sending back *").fill("Payment not received yet");
+    await d.getByRole("button", { name: "Send back" }).click();
+    await expect(d).toContainText("“Payment not received yet”");
+    await expect(d.getByRole("button", { name: "Activate" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("row", { name: /Kemi Okonkwo .* In Progress/ })).toBeVisible();
     await expect(page.getByRole("status")).toHaveCount(0);
   });
 
-  test("the status list includes Pending Super Admin Approval, and choosing it needs approval again", async ({ page }) => {
-    await page.getByRole("button", { name: "View Chisom Okeke" }).click();
-    const d = page.getByRole("dialog", { name: "Chisom Okeke" });
-    await d.getByRole("button", { name: "Edit Information" }).click();
-    const status = d.getByLabel("Status *");
-    await expect(status.getByRole("option")).toHaveText(["Pending Super Admin Approval", "Pending", "Active", "Completed"]);
-    await status.selectOption("Pending Super Admin Approval");
-    await expect(d.getByText("The student will need Super Admin approval again.")).toBeVisible();
-    await d.getByRole("button", { name: "Save", exact: true }).click();
-    await expect(d).toContainText("Payment confirmation pending");
-    await d.getByLabel("I've confirmed the payment has been made").check();
-    await d.getByRole("button", { name: "Approve" }).click();
-    await expect(d).toContainText("Payment confirmed and approved by");
-  });
-
-  test("Activate a Pending student: it waits for a Super Admin to approve the activation", async ({ page }) => {
-    // Only Pending students have Activate.
+  test("only In Progress students have the Activate button in the table", async ({ page }) => {
     await expect(page.getByRole("button", { name: "Activate Chisom Okeke" })).toHaveCount(0);
     await page.getByRole("button", { name: "Activate John Uche" }).click();
-    await expect(page.getByRole("row", { name: /John Uche .* Activated – Pending Super Admin Approval/ })).toBeVisible();
+    await expect(page.getByRole("row", { name: /John Uche .* Pending Super Admin Approval/ })).toBeVisible();
     await expect(page.getByRole("button", { name: "Activate John Uche" })).toHaveCount(0);
-
-    await page.getByRole("button", { name: "View John Uche" }).click();
-    const d = page.getByRole("dialog", { name: "John Uche" });
-    await expect(d).toContainText("Activation pending Super Admin approval");
-    await d.getByLabel("I've reviewed this activation").check();
-    await d.getByRole("button", { name: "Approve" }).click();
-    await expect(d).toContainText("Activation approved by");
-    await page.keyboard.press("Escape");
-    await expect(page.getByRole("row", { name: /John Uche .* Active/ })).toBeVisible();
   });
 
   test("edit a student, change and reassign their sponsor, with history", async ({ page }) => {
@@ -281,28 +300,17 @@ test.describe("sponsored talent", () => {
 test.describe("sponsored talent, without Super Admin rights", () => {
   test.use({ role: "limited" });
 
-  test("an admin can add students but not approve them", async ({ page }) => {
+  test("an admin can add and activate students but not approve them", async ({ page }) => {
     await page.keyboard.press("Escape");
     await page.getByRole("tab", { name: "Sponsored Talent" }).click();
     await addOne(page);
+    await page.getByRole("button", { name: "Activate Ada Okafor" }).click();
     await expect(page.getByRole("status")).toContainText("Only a Super Admin can approve them");
     await page.getByRole("button", { name: "View Ada Okafor" }).click();
     const d = page.getByRole("dialog", { name: "Ada Okafor" });
     await expect(d).toContainText("Only a Super Admin can approve this record.");
     await expect(d.getByRole("button", { name: "Approve" })).toHaveCount(0);
-  });
-
-  test("an admin can activate a Pending student but not approve the activation", async ({ page }) => {
-    await page.keyboard.press("Escape");
-    await page.getByRole("tab", { name: "Sponsored Talent" }).click();
-    await page.getByRole("button", { name: "View John Uche" }).click();
-    const d = page.getByRole("dialog", { name: "John Uche" });
-    await d.getByRole("button", { name: "Activate" }).click();
-    await expect(d).toContainText("Activation pending Super Admin approval");
-    await expect(d).toContainText("Only a Super Admin can approve this record.");
-    await expect(d.getByRole("button", { name: "Approve" })).toHaveCount(0);
-    await d.getByRole("button", { name: "Edit Information" }).click();
-    await expect(d.getByLabel("Status")).toBeDisabled();
+    await expect(d.getByRole("button", { name: "Send back" })).toHaveCount(0);
   });
 });
 
@@ -372,8 +380,8 @@ test.describe("add students in bulk", () => {
     const modal = page.getByRole("dialog", { name: "Payment confirmation pending" });
     await expect(modal).toContainText("2 students were added");
     await modal.getByRole("button", { name: "Got it" }).click();
-    await expect(page.getByRole("row", { name: /TLT-009 Ada Okafor .* TechBridge Foundation Full \$3,000 \$1,500 Pending Super Admin Approval/ })).toBeVisible();
-    await expect(page.getByRole("row", { name: /TLT-010 Bayo Ojo .* Data Analytics Ade Williams Partial \$600 \$0 Pending Super Admin Approval/ })).toBeVisible();
+    await expect(page.getByRole("row", { name: /TLT-009 Ada Okafor .* TechBridge Foundation Full \$3,000 \$1,500 In Progress/ })).toBeVisible();
+    await expect(page.getByRole("row", { name: /TLT-010 Bayo Ojo .* Data Analytics Ade Williams Partial \$600 \$0 In Progress/ })).toBeVisible();
     // The mentor chosen here shows on the student's details.
     await page.getByRole("button", { name: "View Bayo Ojo" }).click();
     await expect(page.getByRole("dialog", { name: "Bayo Ojo" })).toContainText("Bola Tito");

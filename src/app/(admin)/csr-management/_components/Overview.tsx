@@ -3,7 +3,7 @@
 import { ArrowUpRight, Award, Banknote, CircleCheck, Clock, DollarSign, Target, Timer, Users } from "lucide-react";
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Legend, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { cn } from "@/lib/cn";
-import { BY_CAREER_PATH, needsApproval, CONTRIBUTIONS, PAYMENTS, REQUESTS, REQUEST_UPDATES, SPONSORS, STATUS_SPLIT, usd, usdK, type SponsoredTalent } from "./data";
+import { BY_CAREER_PATH, isOngoing, needsApproval, CONTRIBUTIONS, PAYMENTS, REQUESTS, REQUEST_UPDATES, SPONSORS, STATUS_SPLIT, usd, usdK, type SponsoredTalent } from "./data";
 import { card } from "./ui";
 import type { CsrTab } from "./CsrView";
 
@@ -23,8 +23,8 @@ const kpis = (talents: SponsoredTalent[]) => {
     { label: "Partially Sponsored", value: String(count((t) => t.type === "Partial")), icon: Target, tint: "rgba(255,143,0,0.09)", color: "#ff8f00" },
     { label: "Total Funds Pledged", value: usdK(pledged), note: "across all sponsors", icon: DollarSign, tint: "rgba(0,145,234,0.09)", color: "#0091ea" },
     { label: "Funds Received", value: usdK(received), note: "verified only", icon: Banknote, tint: "rgba(0,200,83,0.09)", color: "#00c853" },
-    { label: "Pending", value: String(count((t) => t.status === "Pending")), note: "awaiting activation", icon: Clock, tint: "rgba(255,107,53,0.09)", color: "#ff6b35" },
-    { label: "Ongoing", value: String(count((t) => t.status === "Active")), note: "Students in programs", icon: Timer, tint: "rgba(255,107,53,0.09)", color: "#ff6b35" },
+    { label: "In Progress", value: String(count((t) => t.status === "In Progress" || needsApproval(t.status))), note: "not yet approved", icon: Clock, tint: "rgba(255,107,53,0.09)", color: "#ff6b35" },
+    { label: "Ongoing", value: String(count((t) => isOngoing(t.status))), note: "Activated & onboarded", icon: Timer, tint: "rgba(255,107,53,0.09)", color: "#ff6b35" },
     { label: "Completed", value: String(count((t) => t.status === "Completed")), note: "graduated & funded", icon: Award, tint: "rgba(114,47,255,0.09)", color: "#722fff" },
   ];
 };
