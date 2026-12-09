@@ -3,7 +3,7 @@
 import { useMemo, useRef, useState } from "react";
 import { AlertCircle, CheckCircle2, Download, FileSpreadsheet, RefreshCw, Trash2, UploadCloud } from "lucide-react";
 import { cn } from "@/lib/cn";
-import { AWAITING_APPROVAL, COHORTS, MENTORS, PROGRAMS, usd, type Sponsor, type SponsoredTalent, type SponsorshipType } from "./data";
+import { IN_PROGRESS, COHORTS, MENTORS, PROGRAMS, usd, type Sponsor, type SponsoredTalent, type SponsorshipType } from "./data";
 import { Btn } from "./ui";
 import { nowIso } from "./AdminUpdates";
 
@@ -180,7 +180,7 @@ export function BulkStudents({
           <div className="flex-1 text-sm">
             <p className="font-semibold text-[#101828]">Start from the template</p>
             <p className="text-xs text-[#6a7282]">
-              One student per row. Columns: {COLUMNS.join(", ")}. Sponsor is optional here; you can assign it in the next step. Everyone added starts as {AWAITING_APPROVAL}.
+              One student per row. Columns: {COLUMNS.join(", ")}. Sponsor is optional here; you can assign it in the next step. Everyone added starts as {IN_PROGRESS}.
             </p>
           </div>
           <Btn variant="outline" className="flex items-center gap-2 px-4 py-2.5" onClick={() => void downloadTemplate()}>
@@ -391,7 +391,7 @@ export function BulkStudents({
               rows.map((r, i) => ({
                 id: `TLT-${String(nextNumber + i).padStart(3, "0")}`,
                 name: r.name, email: r.email, phone: r.phone, program: r.program, cohort: r.cohort, type: r.type, pledged: r.pledged, received: r.received,
-                status: AWAITING_APPROVAL, addedBy: { by: me, at: nowIso() }, startDate: r.startDate, progress: 0, certifications: "0 earned", internship: "Not Started",
+                status: IN_PROGRESS, addedBy: { by: me, at: nowIso() }, startDate: r.startDate, progress: 0, certifications: "0 earned", internship: "Not Started",
                 sponsorId: r.sponsorId, mentorId: r.mentorId, sponsorHistory: [{ from: null, to: r.sponsorId, at: nowIso(), by: me }],
               })),
             );
