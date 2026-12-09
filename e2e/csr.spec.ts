@@ -223,6 +223,21 @@ test.describe("sponsored talent", () => {
     await expect(page.getByRole("status")).toHaveCount(0);
   });
 
+  test("the status list includes Pending Super Admin Approval, and choosing it needs approval again", async ({ page }) => {
+    await page.getByRole("button", { name: "View Chisom Okeke" }).click();
+    const d = page.getByRole("dialog", { name: "Chisom Okeke" });
+    await d.getByRole("button", { name: "Edit Information" }).click();
+    const status = d.getByLabel("Status *");
+    await expect(status.getByRole("option")).toHaveText(["Pending Super Admin Approval", "Pending", "Active", "Completed"]);
+    await status.selectOption("Pending Super Admin Approval");
+    await expect(d.getByText("The student will need Super Admin approval again.")).toBeVisible();
+    await d.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(d).toContainText("Payment confirmation pending");
+    await d.getByLabel("I've confirmed the payment has been made").check();
+    await d.getByRole("button", { name: "Approve" }).click();
+    await expect(d).toContainText("Payment confirmed and approved by");
+  });
+
   test("edit a student, change and reassign their sponsor, with history", async ({ page }) => {
     await page.getByRole("button", { name: "View Chisom Okeke" }).click();
     const d = page.getByRole("dialog", { name: "Chisom Okeke" });

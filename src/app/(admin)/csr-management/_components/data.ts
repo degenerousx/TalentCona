@@ -151,8 +151,11 @@ export const SPONSORS: Sponsor[] = [
 /** New students start as "Pending Super Admin Approval" until a Super Admin confirms payment. */
 export const AWAITING_APPROVAL = "Pending Super Admin Approval";
 export type TalentStatus = "Active" | "Completed" | "Pending" | typeof AWAITING_APPROVAL;
-/** Statuses an admin can pick by hand (approval is a separate Super Admin action). */
-export const SETTABLE_STATUSES = ["Pending", "Active", "Completed"] as const;
+/**
+ * The Status dropdown. Any admin can move a student into "Pending Super Admin
+ * Approval"; only a Super Admin's Approve moves them out of it.
+ */
+export const STATUS_OPTIONS = [AWAITING_APPROVAL, "Pending", "Active", "Completed"] as const;
 /** A sponsored student. Linked to a sponsor by id, so renaming a sponsor keeps the link. */
 export type SponsoredTalent = {
   id: string;

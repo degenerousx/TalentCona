@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { cn } from "@/lib/cn";
 import { useCurrentAdmin } from "@/lib/currentAdmin";
 import { useSession } from "@/lib/session";
-import { AWAITING_APPROVAL, COHORTS, MENTORS, PROGRAMS, SETTABLE_STATUSES, usd, type Sponsor, type SponsoredTalent, type SponsorshipType, type TalentStatus } from "./data";
+import { AWAITING_APPROVAL, COHORTS, MENTORS, PROGRAMS, STATUS_OPTIONS, usd, type Sponsor, type SponsoredTalent, type SponsorshipType, type TalentStatus } from "./data";
 import { Badge, Bar, Btn, Empty, Field, InfoTile, Input, Modal, Panel, Select, Toolbar, card } from "./ui";
 import { nowIso, when } from "./AdminUpdates";
 import { BulkStudents } from "./BulkStudents";
@@ -210,7 +210,8 @@ export function SponsoredTalentTab({ talents, setTalents, sponsors }: Props) {
           takenEmails={takenEmails(open.id)}
           onClose={() => setOpenId(null)}
           onSave={(d) => {
-            update(open.id, (t) => withSponsor({ ...t, ...d, sponsorId: t.sponsorId }, d.sponsorId));
+            // Sent back for approval: the earlier approval no longer applies.
+            update(open.id, (t) => withSponsor({ ...t, ...d, sponsorId: t.sponsorId, approval: d.status === AWAITING_APPROVAL ? undefined : t.approval }, d.sponsorId));
             toast.success("Saved (design preview: nothing is stored)");
           }}
           onApprove={() => {
@@ -293,8 +294,11 @@ const fromDraft = (d: StudentDraft) => ({
   ...d, name: d.name.trim(), email: d.email.trim(), phone: d.phone.trim(), pledged: amount(d.pledged), received: amount(d.received || "0"),
 });
 
-/** `adding`: new students always start pending approval, so there's no status to pick. */
-function StudentFields({ d, set, sponsors, adding }: { d: StudentDraft; set: (p: Partial<StudentDraft>) => void; sponsors: Sponsor[]; adding?: boolean }) {
+/**
+ * `adding`: new students always start pending approval, so there's no status to pick.
+ * `locked`: the saved record is awaiting approval, which only a Super Admin's Approve can change.
+ */
+function StudentFields({ d, set, sponsors, adding, locked }: { d: StudentDraft; set: (p: Partial<StudentDraft>) => void; sponsors: Sponsor[]; adding?: boolean; locked?: boolean }) {
   return (
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
       <Field label="Full Name *">
@@ -347,7 +351,7 @@ function StudentFields({ d, set, sponsors, adding }: { d: StudentDraft; set: (p:
             <Badge>{AWAITING_APPROVAL}</Badge>
           </p>
         </div>
-      ) : d.status === AWAITING_APPROVAL ? (
+      ) : locked ? (
         <Field label="Status">
           <Select value={d.status} disabled options={[AWAITING_APPROVAL]} aria-describedby="status-locked" />
           <span id="status-locked" className="text-xs text-[#6a7282]">
@@ -356,7 +360,8 @@ function StudentFields({ d, set, sponsors, adding }: { d: StudentDraft; set: (p:
         </Field>
       ) : (
         <Field label="Status *">
-          <Select value={d.status} onChange={(e) => set({ status: e.target.value as TalentStatus })} options={[...SETTABLE_STATUSES]} />
+          <Select value={d.status} onChange={(e) => set({ status: e.target.value as TalentStatus })} options={[...STATUS_OPTIONS]} />
+          {d.status === AWAITING_APPROVAL && <span className="text-xs text-[#6a7282]">The student will need Super Admin approval again.</span>}
         </Field>
       )}
       <Field label="Start Date *">
@@ -521,7 +526,7 @@ function TalentPanel({
           }}
         >
           <h3 className="text-base font-bold text-[#101828]">Edit Information</h3>
-          <StudentFields d={draft} set={(p) => setDraft((x) => ({ ...x, ...p }))} sponsors={sponsors} />
+          <StudentFields d={draft} set={(p) => setDraft((x) => ({ ...x, ...p }))} sponsors={sponsors} locked={t.status === AWAITING_APPROVAL} />
           {error && (
             <p role="alert" className="text-sm text-[#c10007]">
               {error}
