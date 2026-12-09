@@ -13,6 +13,7 @@ const BADGE: Record<string, string> = {
   Completed: "bg-[#eff6ff] border-[#bedbff] text-[#1447e6]",
   Pending: "bg-[#fffbeb] border-[#fee685] text-[#bb4d00]",
   "Pending Super Admin Approval": "bg-[#fdf2f8] border-[#fccee8] text-[#c6005c]",
+  "Activated – Pending Super Admin Approval": "bg-[#eef2ff] border-[#c6d2ff] text-[#432dd7]",
   Rejected: "bg-[#fef2f2] border-[#ffc9c9] text-[#c10007]",
   Full: "bg-[#faf5ff] border-[#e9d4ff] text-[#8200db]",
   Partial: "bg-[#fff7ed] border-[#ffd6a8] text-[#ca3500]",
@@ -45,8 +46,8 @@ type FilterGroup = { label: string; options: readonly string[]; value: string; o
 
 export function Toolbar({ search, onSearch, groups }: { search: string; onSearch: (v: string) => void; groups: FilterGroup[] }) {
   return (
-    <div className={cn(card, "flex flex-col gap-4 p-4 lg:flex-row lg:items-center")}>
-      <label className="relative min-w-0 flex-1">
+    <div className={cn(card, "flex flex-col gap-4 p-4 lg:flex-row lg:flex-wrap lg:items-center")}>
+      <label className="relative min-w-0 flex-1 lg:min-w-[280px]">
         <span className="sr-only">Search</span>
         <Search className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-[#99a1af]" />
         <input

@@ -238,6 +238,23 @@ test.describe("sponsored talent", () => {
     await expect(d).toContainText("Payment confirmed and approved by");
   });
 
+  test("Activate a Pending student: it waits for a Super Admin to approve the activation", async ({ page }) => {
+    // Only Pending students have Activate.
+    await expect(page.getByRole("button", { name: "Activate Chisom Okeke" })).toHaveCount(0);
+    await page.getByRole("button", { name: "Activate John Uche" }).click();
+    await expect(page.getByRole("row", { name: /John Uche .* Activated – Pending Super Admin Approval/ })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Activate John Uche" })).toHaveCount(0);
+
+    await page.getByRole("button", { name: "View John Uche" }).click();
+    const d = page.getByRole("dialog", { name: "John Uche" });
+    await expect(d).toContainText("Activation pending Super Admin approval");
+    await d.getByLabel("I've reviewed this activation").check();
+    await d.getByRole("button", { name: "Approve" }).click();
+    await expect(d).toContainText("Activation approved by");
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("row", { name: /John Uche .* Active/ })).toBeVisible();
+  });
+
   test("edit a student, change and reassign their sponsor, with history", async ({ page }) => {
     await page.getByRole("button", { name: "View Chisom Okeke" }).click();
     const d = page.getByRole("dialog", { name: "Chisom Okeke" });
@@ -269,6 +286,19 @@ test.describe("sponsored talent, without Super Admin rights", () => {
     const d = page.getByRole("dialog", { name: "Ada Okafor" });
     await expect(d).toContainText("Only a Super Admin can approve this record.");
     await expect(d.getByRole("button", { name: "Approve" })).toHaveCount(0);
+  });
+
+  test("an admin can activate a Pending student but not approve the activation", async ({ page }) => {
+    await page.keyboard.press("Escape");
+    await page.getByRole("tab", { name: "Sponsored Talent" }).click();
+    await page.getByRole("button", { name: "View John Uche" }).click();
+    const d = page.getByRole("dialog", { name: "John Uche" });
+    await d.getByRole("button", { name: "Activate" }).click();
+    await expect(d).toContainText("Activation pending Super Admin approval");
+    await expect(d).toContainText("Only a Super Admin can approve this record.");
+    await expect(d.getByRole("button", { name: "Approve" })).toHaveCount(0);
+    await d.getByRole("button", { name: "Edit Information" }).click();
+    await expect(d.getByLabel("Status")).toBeDisabled();
   });
 });
 
