@@ -269,11 +269,12 @@ export function BulkStudents({
       </fieldset>
 
       <div className="overflow-x-auto rounded-[12px] border border-[#e5e7eb]">
-        <table className="w-full min-w-[860px] text-sm">
+        <table className="w-full min-w-[1040px] text-sm">
           <thead className="border-b border-[#f3f4f6] bg-[#f9fafb]/60 text-left text-xs font-semibold tracking-[0.6px] text-[#6a7282] uppercase">
             <tr>
               <th className="px-3 py-3">Row</th>
               <th className="px-3 py-3">Student</th>
+              <th className="px-3 py-3">Email</th>
               <th className="px-3 py-3">Program</th>
               <th className="px-3 py-3">Sponsor</th>
               <th className="px-3 py-3">Mentor</th>
@@ -292,7 +293,6 @@ export function BulkStudents({
                   <td className="px-3 py-3 font-mono text-xs text-[#6a7282]">{r.line}</td>
                   <td className="px-3 py-3">
                     <p className="font-medium text-[#101828]">{r.name || "—"}</p>
-                    <p className="text-xs text-[#99a1af]">{r.email || "—"}</p>
                     {show && issues.length > 0 && (
                       <ul className="mt-1 flex flex-col gap-0.5 text-xs text-[#c10007]">
                         {issues.map((i) => (
@@ -303,6 +303,7 @@ export function BulkStudents({
                       </ul>
                     )}
                   </td>
+                  <td className="px-3 py-3 text-[#4a5565]">{r.email || "—"}</td>
                   <td className="px-3 py-3 text-[#364153]">
                     {r.program || "—"}
                     <p className="text-xs text-[#99a1af]">

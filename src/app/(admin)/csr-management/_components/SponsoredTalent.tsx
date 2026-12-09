@@ -116,10 +116,10 @@ export function SponsoredTalentTab({ talents, setTalents, sponsors }: Props) {
         <Empty />
       ) : (
         <div className={cn(card, "overflow-x-auto")}>
-          <table className="w-full min-w-[1000px] text-sm">
+          <table className="w-full min-w-[1180px] text-sm">
             <thead className="border-b border-[#f3f4f6]">
               <tr>
-                {["ID", "Student", "Program", "Sponsor", "Type", "Pledged", "Received", "Status"].map((h) => (
+                {["ID", "Student", "Email", "Program", "Sponsor", "Type", "Pledged", "Received", "Status"].map((h) => (
                   <th key={h} className={th}>
                     {h}
                   </th>
@@ -133,9 +133,11 @@ export function SponsoredTalentTab({ talents, setTalents, sponsors }: Props) {
               {rows.map((t) => (
                 <tr key={t.id} className="border-b border-[#f9fafb] last:border-0">
                   <td className={cn(td, "font-mono text-xs whitespace-nowrap text-[#6a7282]")}>{t.id}</td>
-                  <td className={td}>
-                    <p className="font-medium tracking-[-0.15px] text-[#101828]">{t.name}</p>
-                    <p className="text-xs leading-4 text-[#99a1af]">{t.email}</p>
+                  <td className={cn(td, "font-medium tracking-[-0.15px] text-[#101828]")}>{t.name}</td>
+                  <td className={cn(td, "text-[#4a5565]")}>
+                    <a href={`mailto:${t.email}`} className="hover:text-primary hover:underline">
+                      {t.email}
+                    </a>
                   </td>
                   <td className={cn(td, "text-[#364153]")}>{t.program}</td>
                   <td className={cn(td, "text-[#4a5565]")}>{sponsorName(t.sponsorId)}</td>

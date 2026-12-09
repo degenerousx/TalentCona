@@ -141,8 +141,12 @@ test.describe("sponsored talent", () => {
 
   test("the table has the design's columns, with pledged and received amounts", async ({ page }) => {
     const headers = page.getByRole("tabpanel").getByRole("columnheader");
-    await expect(headers).toHaveText(["ID", "Student", "Program", "Sponsor", "Type", "Pledged", "Received", "Status", "Actions"]);
+    await expect(headers).toHaveText(["ID", "Student", "Email", "Program", "Sponsor", "Type", "Pledged", "Received", "Status", "Actions"]);
     await expect(page.getByRole("row", { name: /TLT-001 Chisom Okeke .* TechBridge Foundation Full \$3,000 \$2,250 Active/ })).toBeVisible();
+    // Email has its own column.
+    const cells = page.getByRole("row", { name: /TLT-001/ }).getByRole("cell");
+    await expect(cells.nth(1)).toHaveText("Chisom Okeke");
+    await expect(cells.nth(2)).toHaveText("chisom.o@email.com");
     await expect(page.getByRole("row", { name: /TLT-006 John Uche .* Blessing Okafor Partial \$500 \$0 Pending/ })).toBeVisible();
   });
 
