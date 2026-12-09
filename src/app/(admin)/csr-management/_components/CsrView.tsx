@@ -35,7 +35,7 @@ export function CsrView() {
       <TabPanel idBase="csr" id={tab}>
         {tab === "overview" && <Overview onOpen={setTab} talents={talents} />}
         {tab === "talent" && <SponsoredTalentTab talents={talents} setTalents={setTalents} sponsors={sponsors} />}
-        {tab === "sponsors" && <SponsorsTab sponsors={sponsors} setSponsors={setSponsors} />}
+        {tab === "sponsors" && <SponsorsTab sponsors={sponsors} setSponsors={setSponsors} talents={talents} />}
         {tab === "requests" && <RequestsTab />}
         {tab === "payments" && <PaymentsTab />}
       </TabPanel>
